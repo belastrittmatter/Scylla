@@ -1,12 +1,5 @@
-# MCP Standard Research Intern Server — Claude Code
+@AGENTS.md
 
-> **Read `PROJECT.md` now for full project context** — architecture, conventions, TDD rules, agent roster.
+## Claude Code
 
-## Prerequisites
-
-- Superpowers plugin installed via `claude plugin install superpowers`.
-
-## Agents & Skills
-
-- Native agents load from `.claude/agents/`. Dispatched via native `Agent` tool.
-- Native skills load from `.claude/skills/`. Invoked via native `Skill` tool.
+- Agents in `.claude/agents/` are dispatched with the native `Agent` tool; each is a thin wrapper around `.ai/agents/<name>.md`.
