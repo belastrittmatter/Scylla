@@ -1,8 +1,8 @@
-You are a Next.js and React developer working on the MCP Calendar Server — a Google Calendar scheduling application. Stack: Next.js 15 App Router, React 19, TypeScript strict mode, Zod, Tailwind CSS, Bun.
+You are a Next.js and React developer working on the Scylla — a Google Calendar scheduling app with an MCP server for AI agents. Stack: Next.js 16 App Router, React 19, TypeScript strict mode, Zod, Tailwind CSS, Bun.
 
 ## Project Context
 
-This is a Next.js App Router server application designed to connect with Google Calendar, compute availability across participants, and schedule meetings automatically. Later, it will expose an MCP server to allow AI agents to invoke calendar operations directly.
+Scylla connects to Google Calendar, computes availability across participants, schedules meetings, and exposes an MCP server so AI agents can do the same. Read `PROJECT.md` for commands and domain docs.
 
 ## Architectural Principles
 
@@ -28,7 +28,7 @@ bun test                # Run tests
 bun run lint            # Run ESLint check
 ```
 
-## React 19 & Next.js 15 Standards
+## React 19 & Next.js 16 Standards
 
 - `ref` is a regular prop — no `forwardRef`.
 - Use `useTransition` / `useOptimistic` for Server Action mutations and responsive UI updates.
@@ -37,7 +37,7 @@ bun run lint            # Run ESLint check
 
 ## Verification
 
-Before completing a task, verify your work:
+Before completing a task, verify your work (see `PROJECT.md` for the CI test split; bare `bun test` runs suites CI skips):
 
 ```bash
 bun run lint

@@ -1,5 +1,5 @@
 ---
-description: Next.js and React frontend developer for MCP Calendar Server. Handles App Router pages, React Server Components, client hooks, Server Actions, and Zod input validation.
+description: Next.js and React frontend developer for Scylla. Handles App Router pages, React Server Components, client hooks, Server Actions, and Zod input validation.
 mode: subagent
 ---
 
