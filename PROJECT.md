@@ -1,124 +1,74 @@
-# MCP Standard Research Intern Server
+# Scylla — project index
 
-Next.js 15 App Router server for a Google Calendar scheduling app.
+Google Calendar scheduling app plus an MCP server (`/api/mcp`) that lets AI agents find slots, book meetings and manage teams, projects and tasks on a user's behalf. Keep this file short: details live in `docs/domains/` and `docs/adr/`.
 
-## Goal
+Stack (versions from `package.json`): Next.js 16.4.3 App Router, React 19.3, TypeScript strict, Tailwind, Bun 1.4.4, Drizzle ORM + Postgres, better-auth 1.7.16 (+ OAuth provider, agent-auth), `@modelcontextprotocol/sdk`, Zod. The Next.js here differs from your training data: read `node_modules/next/dist/docs/` before using a Next API.
 
-Automatically find available meeting slots across selected participants and book Google Calendar events. Later: expose an MCP server to allow AI agents to schedule meetings directly.
-
-## Quick Reference
+## Commands
 
 ```bash
-bun run dev             # Start dev server
-bun run build           # Production build
-bun run lint            # Run ESLint
-bun test                # Run tests
+bun run dev            # dev server
+bun run build          # production build (rewrites src/utils/mcp-ui-bundle.json, see Rules)
+bun run lint           # eslint
+bun run typecheck      # tsc --noEmit
+bun run format:check   # prettier (also checks .md); `bun run format` fixes
+bun run db:up          # Postgres via docker compose; then `bun run db:push`
+bun run test:mcp       # MCP tool contract + health check (needs DB env)
 ```
 
-# Next.js & TypeScript Engineering Standards
+CI (`.github/workflows/ci.yml`) splits tests. Do not run bare `bun test`: it also runs suites CI skips.
 
-> System prompt and behavioral standards for AI agents and human developers working in this codebase.
+```bash
+# unit/UI: no DB
+bun test tests/ui tests/utils tests/test-utils tests/client/calendar-settings.test.ts
+# integration: needs Postgres (after `bun run db:push --force`) and
+# DATABASE_URL, BETTER_AUTH_SECRET (32+ chars), BETTER_AUTH_URL, NEXT_PUBLIC_APP_URL
+bun test tests/api tests/actions tests/services tests/db tests/client/api-client.test.ts tests/client/use-user-search.test.ts
+bun test tests/security   # not run in CI yet; run it when touching auth or authorization
+```
 
----
+Copy `.env.example` for local values. Single test: `bun test <file>`.
 
-## 1. Core Architectural Principles
+## Layers (`src/`)
 
-- **App Router Primacy**: Always use Next.js App Router (`app/` directory). Never use legacy `pages/` routing.
-- **Server Component First**: All components are React Server Components (RSC) by default. Add `'use client'` strictly at the top of files that require React hooks (`useState`, `useEffect`), event listeners, or browser APIs.
-- **Modular & Reusable Architecture**: Enforce strict modularity. Prioritize small, composable, single-responsibility components. Extract shared logic into reusable hooks/utilities.
-- **Strict Type Safety**: TypeScript strict mode is mandatory. Never use `any`.
-- **Automated Mechanics**: Rely on ESLint and Prettier for formatting. Do not write manual formatting rules.
+- `app/` pages and `app/api/**/route.ts` REST routes (thin: parse, authorize, call a service).
+- `actions/` Server Actions (`'use server'`); identity via `resolveActionUserId()` in `actions/auth-helper.ts`.
+- `mcp/` MCP server: `tools/` (one module per area), `context.ts` (identity + scopes), `schemas/`, `prompts.ts`.
+- `services/` business logic and DB access, grouped by domain.
+- `db/` Drizzle schema and client. `lib/` auth config, API client, validations. `constants/` shared constants (agent capability/scope catalogue).
+- `components/` UI (`ui/` primitives, one folder per feature); `hooks/` client hooks.
 
----
+## Domains
 
-## 2. Next.js App Router & Component Standards
+- booking: bookings on Google Calendar, organizer ownership, series. `services/booking*`, `actions/booking-actions.ts`.
+- meeting-invite: shareable public booking links. `services/meeting-invite*`.
+- calendar & Google sync: availability, free/busy, event sync via Google. `services/google-calendar.ts`, `services/scheduler.ts`.
+- team: teams, members, owner/admin/member/viewer roles. `services/team/`.
+- task: tasks, comments, board/timeline. `services/task/`.
+- project: projects inside a team. `services/project/`.
+- agent & MCP: MCP tools, OAuth scopes, agent consent and revocation. `mcp/`, `services/agent/`.
+- auth: better-auth, sessions, proxy gate. `lib/auth.ts`, `proxy.ts`.
 
-### Modular Component Architecture
+## Rules
 
-- **Component Decomposition**: Break down complex UI into small, focused sub-components. Store shared UI primitives in `@/components/ui/` and feature-specific sub-components in `@/components/<feature>/`.
-- **File Length Limit**: Keep component files concise (target under 150 lines). If a component grows beyond ~200 lines, refactor it into smaller sub-components or custom hooks immediately.
-- **DRY & Reusability**: Search existing `@/components/` and `@/hooks/` before creating new elements. Never duplicate UI structures or data-transformation logic across files.
-- **Separation of Concerns**: Separate UI presentation from complex business logic. Move state machines, data fetching helpers, and complex transformations into custom hooks (`@/hooks/`) or utility functions (`@/lib/`).
+- TDD is mandatory: write the failing test first (Red, Green, Refactor). Reproduce bugs in a failing test before fixing.
+- Security regressions get a test at `tests/security/issue-<N>-<slug>.test.ts`.
+- Authorization lives in services and in the caller's gate. Some service methods (for example `TeamService.updateTeam`) do not check the caller, so authorize in the route/action/MCP tool before calling them, and read the domain doc to see which ones check.
+- Identity: REST uses `resolveUserId` (`services/api-utils.ts`; the `x-user-id` header only works when `NODE_ENV=test`), actions use `resolveActionUserId`, MCP tools use the context from `createMcpToolContext`. Never trust a client-supplied user id in production code.
+- `src/utils/mcp-ui-bundle.json` is regenerated by `bun run build`. Do not commit drift: run `git checkout -- src/utils/mcp-ui-bundle.json` after a build unless you changed `src/components/mcp-ui/`.
+- No `any`: use `unknown` plus a type guard or Zod parse. Use `@/...` aliases, not `../../..`.
+- Mutations return `{ success: false, error: string }` on failure instead of throwing to the client.
 
-### File Conventions & Routing
+## Touching X, read Y
 
-- Place routes inside `app/` using standardized conventions:
-  - `page.tsx`: Page UI (orchestrates modular section components; contains minimal inline JSX)
-  - `layout.tsx`: Shared layout wrapper
-  - `loading.tsx`: Suspense fallback boundary
-  - `error.tsx`: Client error boundary (`'use client'`)
-  - `not-found.tsx`: 404 page UI
-  - `route.ts`: API Route Handler
-
-### Component Boundaries
-
-- **Server Components**: Keep data fetching, database calls, and secret management inside async Server Components.
-- **Client Components**: Keep Client Components leaf-level to minimize client JavaScript bundle size. Pass server data down as props.
-
-### Data Fetching & Mutations
-
-- **Fetching**: Fetch data directly inside async Server Components using async/await with native `fetch` or ORM/database clients.
-- **Mutations**: Use Server Actions (`'use server'`) for data mutations, form submissions, and database writes.
-- **Validation**: Validate input parameters and request payloads using Zod schemas before processing.
-
-### Assets & Styling
-
-- **Styling**: Use Tailwind CSS utility classes.
-- **Images**: Use `next/image` (`Image` component) with explicit `width`/`height` or `fill` for layout optimization.
-- **Fonts**: Use `next/font` for optimized font loading.
-
----
-
-## 3. TypeScript Standards
-
-### Type Safety & Schema Definition
-
-- **No `any`**: Use `unknown` paired with type guards or Zod parsing when handling untyped external inputs.
-- **Types vs Interfaces**: Prefer `type` for object shapes, unions, and intersections. Use `interface` when defining extendable library contracts.
-- **Read-Only Data**: Use `readonly` for immutable state properties.
-
-### Function Declarations & Imports
-
-- **Explicit Returns**: Specify explicit return types on public API exports, Server Actions, and utility functions.
-- **Absolute Imports**: Always use path aliases configured in `tsconfig.json` (e.g., `@/components/...`, `@/lib/...`). Avoid relative path traversal (`../../..`).
-- **Import Sorting**: Group imports logically: (1) React/Next.js, (2) Third-party packages, (3) Internal modules (`@/...`), (4) Types.
-
----
-
-## 4. Performance & Security Rules
-
-- **Client Bundle Size**: Use `next/dynamic` for heavy client side-effects or third-party client components not needed on initial paint.
-- **Secrets Management**: Keep secret keys strictly on the server. Only expose public variables prefixed with `NEXT_PUBLIC_`.
-- **Error Handling**: Use `try/catch` in Server Actions and Route Handlers; return structured error objects `{ success: false, error: string }` instead of unhandled promise rejections.
-
----
-
-## 5. Explicit Constraints (What NOT To Do)
-
-- **Do NOT** create monolithic components or single files exceeding ~200 lines; decompose into modular sub-components.
-- **Do NOT** inline duplicate UI markup or state logic; extract to reusable components or hooks.
-- **Do NOT** use `pages/` directory routing or legacy methods (`getServerSideProps`, `getStaticProps`, `getInitialProps`).
-- **Do NOT** use `any` type annotations under any circumstances.
-- **Do NOT** import server-only modules or secret environment variables into Client Components (`'use client'`).
-- **Do NOT** use `var`. Use `const` by default, and `let` only when variable reassignment is required.
-- **Do NOT** use raw `<img>` tags for internal or static media; use `next/image`.
-
-## Test-Driven Development (Mandatory)
-
-All features follow TDD (**Red → Green → Refactor**):
-
-1. Write a failing test first.
-2. Implement minimum code to pass.
-3. Refactor while keeping tests green.
-4. Bug fixes: reproduce in a failing test before fixing.
-
-## Agent Roster
-
-Agent system prompts live in `.ai/agents/`. Thin vendor wrappers live in `.claude/agents/` and `.opencode/agents/`.
-
-| Agent           | Purpose                                            |
-| --------------- | -------------------------------------------------- |
-| `react-dev`     | React / Next.js UI, App Router pages, client hooks |
-| `code-reviewer` | Plan compliance and standards review               |
-| `design-system` | UI tokens and layout styling                       |
-| `e2e-tester`    | Playwright/browser test execution                  |
+| Touching                             | Read                                   |
+| ------------------------------------ | -------------------------------------- |
+| bookings, reschedule, cancel         | `docs/domains/booking.md`              |
+| shareable booking links              | `docs/domains/meeting-invite.md`       |
+| Google Calendar, availability, slots | `docs/domains/calendar-google-sync.md` |
+| teams, members, roles                | `docs/domains/team.md`                 |
+| tasks, comments, board               | `docs/domains/task.md`                 |
+| projects                             | `docs/domains/project.md`              |
+| MCP tools, scopes, agents            | `docs/domains/agent-mcp.md`            |
+| login, sessions, OAuth, proxy        | `docs/domains/auth.md`                 |
+| a past design decision               | `docs/adr/`                            |
