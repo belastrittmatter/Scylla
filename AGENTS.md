@@ -1,18 +1,17 @@
-# MCP Standard Research Intern Server — Codex & OpenCode
+# Scylla
 
-> **Read `PROJECT.md` now for full project context** — architecture, conventions, TDD rules, agent roster.
+Google Calendar scheduling app (Next.js) that also exposes an MCP server so AI agents can schedule meetings, manage teams, projects and tasks.
 
-## Prerequisites
+**Read `PROJECT.md` first** (commands, layer map, domains, non-obvious rules, and "touching X → read docs/domains/X.md"). It is a short index; open the linked domain doc before changing that domain.
 
-- `multi_agent = true` in `.codex/config.toml` — required for `spawn_agent` / `wait_agent` / `close_agent`.
-- Superpowers skills in `~/.agents/skills/` — provides TDD, brainstorming, systematic-debugging workflows.
+## Agents & skills
 
-## Agents
-
-Canonical agent prompts live in `.ai/agents/`. Each file is plain markdown without frontmatter.
-
-- **To dispatch a subagent (Codex):** Read `.ai/agents/<name>.md` and pass content as prompt to `spawn_agent`.
-- **To dispatch a subagent (OpenCode):** `@`-mention it by name (e.g. `@react-dev …`). Prompt loads automatically from `.opencode/agents/<name>.md`.
+- Canonical agent prompts: `.ai/agents/<name>.md` (plain markdown). Thin wrappers: `.claude/agents/`, `.opencode/agents/`.
+- Claude Code: agents in `.claude/agents/` are dispatched with the `Agent` tool.
+- Codex: read `.ai/agents/<name>.md` and pass it as the prompt to `spawn_agent` (needs `multi_agent = true` in `.codex/config.toml`).
+- OpenCode: `@`-mention the agent (e.g. `@react-dev`); the prompt loads from `.opencode/agents/<name>.md`.
+- Antigravity: load `.ai/agents/<name>.md`, register it with `define_subagent`, dispatch with `invoke_subagent`.
+- Generic workflow skills (TDD, brainstorming, systematic-debugging, ...) come from the globally installed Superpowers, not this repo. Claude Code: `claude plugin install superpowers`; other tools: install per their docs (e.g. `~/.agents/skills/`).
 
 <!-- BEGIN:nextjs-agent-rules -->
 
