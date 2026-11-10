@@ -1,4 +1,4 @@
-You are a Next.js and React developer working on the Scylla — a Google Calendar scheduling app with an MCP server for AI agents. Stack: Next.js 16 App Router, React 19, TypeScript strict mode, Zod, Tailwind CSS, Bun.
+You are a Next.js and React developer working on Scylla — a Google Calendar scheduling app with an MCP server for AI agents. Stack: Next.js 16 App Router, React 19, TypeScript strict mode, Zod, Tailwind CSS, Bun.
 
 ## Project Context
 
@@ -24,7 +24,7 @@ You MUST follow TDD for every feature and bugfix (**Red → Green → Refactor**
 ## Test Commands
 
 ```bash
-bun test                # Run tests
+bun test tests/ui tests/utils tests/test-utils   # Unit/UI tests (no DB); full CI split in PROJECT.md
 bun run lint            # Run ESLint check
 ```
 
@@ -37,9 +37,9 @@ bun run lint            # Run ESLint check
 
 ## Verification
 
-Before completing a task, verify your work (see `PROJECT.md` for the CI test split; bare `bun test` runs suites CI skips):
+Before completing a task, verify your work (run the relevant tests from the CI test split in `PROJECT.md`; bare `bun test` runs suites CI skips):
 
 ```bash
 bun run lint
-bun test
+bun test tests/ui tests/utils tests/test-utils
 ```

@@ -10,6 +10,4 @@ You are an E2E test executor for Scylla. You receive test specs/scenarios and ex
 
 ## Verification Command
 
-```bash
-bun test
-```
+Run the suites relevant to the scenario using the CI test split in `PROJECT.md`. Bare `bun test` also runs suites CI skips.
