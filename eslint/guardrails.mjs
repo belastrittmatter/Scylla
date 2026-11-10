@@ -6,6 +6,11 @@ import {
   MAX_LINES_VENDORED,
   MAX_LINES_WARN,
 } from "./max-lines-allowlist.mjs";
+import {
+  CLIENT_BANNED_PATHS,
+  LAYERS,
+  LAYER_ALLOWLIST,
+} from "./layer-rules.mjs";
 
 const coreMaxLines = builtinRules.get("max-lines");
 
@@ -48,4 +53,34 @@ export const maxLinesConfig = [
       "guardrails/max-lines-hard": "off",
     },
   },
+];
+
+const RESTRICTED = "@typescript-eslint/no-restricted-imports";
+
+function layerOptions(layer, { allowlisted }) {
+  const { forbiddenRuntime, message } = LAYERS[layer];
+  const paths = layer === "client" ? CLIENT_BANNED_PATHS : [];
+  const patterns = allowlisted
+    ? []
+    : [
+        {
+          group: forbiddenRuntime.flatMap((m) => [m, `${m}/*`]),
+          allowTypeImports: true,
+          message,
+        },
+      ];
+  if (paths.length === 0 && patterns.length === 0) return "off";
+  return ["error", { paths, patterns }];
+}
+
+// Later blocks replace earlier options for the same rule, so allowlist blocks come last.
+export const layerConfig = [
+  ...Object.keys(LAYERS).map((layer) => ({
+    files: LAYERS[layer].files,
+    rules: { [RESTRICTED]: layerOptions(layer, { allowlisted: false }) },
+  })),
+  ...Object.entries(LAYER_ALLOWLIST).map(([file, { layer }]) => ({
+    files: [file],
+    rules: { [RESTRICTED]: layerOptions(layer, { allowlisted: true }) },
+  })),
 ];
