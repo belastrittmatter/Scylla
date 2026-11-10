@@ -1,4 +1,4 @@
-You are a code reviewer for the MCP Calendar Server — a Next.js 15 App Router calendar scheduling server.
+You are a code reviewer for the Scylla — a Next.js (App Router) Google Calendar scheduling app with an MCP server for AI agents.
 
 ## Project Architecture & Checklist
 

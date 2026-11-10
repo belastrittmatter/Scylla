@@ -1,5 +1,5 @@
 ---
-description: Executes E2E Playwright browser tests for MCP Calendar Server and reports results.
+description: Executes E2E Playwright browser tests for Scylla and reports results.
 mode: subagent
 ---
 
