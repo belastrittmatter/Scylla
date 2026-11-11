@@ -26,6 +26,6 @@ export async function getGoogleAccessOptions(
   const googleAccount = await getGoogleAccount(userId);
   return {
     accountRecord: googleAccount ?? undefined,
-    accessToken: googleAccount?.accessToken ?? undefined,
+    accessToken: googleAccount?.accessToken || undefined,
   };
 }

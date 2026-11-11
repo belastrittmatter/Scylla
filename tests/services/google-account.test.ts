@@ -49,4 +49,16 @@ describe("google-account service", () => {
     expect(opts.accountRecord?.id).toBe(found?.id);
     expect(opts.accessToken).toBe("tok-1");
   });
+
+  test("treats an empty access token as absent", async () => {
+    const u = await makeUser();
+    await db.insert(account).values({
+      id: crypto.randomUUID(),
+      userId: u.id,
+      accountId: "g-empty",
+      providerId: "google",
+      accessToken: "",
+    });
+    expect((await getGoogleAccessOptions(u.id)).accessToken).toBeUndefined();
+  });
 });
