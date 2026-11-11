@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { TeamService } from "@/services/team/team-service";
 import { ProjectService } from "@/services/project/project-service";
 import { TaskService } from "@/services/task/task-service";
 import type { McpToolContext } from "../types";
@@ -11,7 +12,9 @@ import {
   resolveTeamAndVerifyAccess,
   formatToolSuccess,
   formatToolError,
+  verifyScope,
 } from "./auth-helpers";
+import { listProjectsSchema, createProjectSchema } from "../schemas";
 
 export function registerProjectCrudTools(
   server: McpServer,
@@ -116,6 +119,104 @@ export function registerProjectCrudTools(
       } catch (err) {
         return formatToolError(err);
       }
+    },
+  );
+
+  // list_projects
+  server.registerTool(
+    "list_projects",
+    {
+      description: "List projects within a team, filterable by status.",
+      inputSchema: listProjectsSchema,
+    },
+    async ({ teamId, status }) => {
+      const scopeErr = verifyScope(ctx, "projects.readonly");
+      if (scopeErr) return scopeErr;
+
+      const currentUser = await ctx.getCurrentUser();
+      const team = await resolveTeamAndVerifyAccess(teamId, currentUser.id);
+
+      const projects = await ProjectService.listProjectsByTeam(team.id, {
+        status,
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                team: { id: team.id, name: team.name, slug: team.slug },
+                projects: projects.map((p) => ({
+                  id: p.id,
+                  name: p.name,
+                  slug: p.slug,
+                  description: p.description,
+                  status: p.status,
+                  color: p.color,
+                  createdAt: p.createdAt,
+                })),
+                count: projects.length,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  // create_project
+  server.registerTool(
+    "create_project",
+    {
+      description: "Create a new project scoped to a team.",
+      inputSchema: createProjectSchema,
+    },
+    async ({ teamId, name, description, status, color }) => {
+      const scopeErr = verifyScope(ctx, "projects.manage");
+      if (scopeErr) return scopeErr;
+
+      const currentUser = await ctx.getCurrentUser();
+      const team = await resolveTeamAndVerifyAccess(
+        teamId,
+        currentUser.id,
+        "admin",
+      );
+
+      const project = await ProjectService.createProject({
+        teamId: team.id,
+        name,
+        description,
+        status,
+        color,
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                message: "Project created successfully",
+                project: {
+                  id: project.id,
+                  name: project.name,
+                  slug: project.slug,
+                  teamId: project.teamId,
+                  status: project.status,
+                  description: project.description,
+                  color: project.color,
+                  createdAt: project.createdAt,
+                },
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
     },
   );
 }
