@@ -46,18 +46,6 @@ export const CLIENT_BANNED_PATHS = [
  */
 export const LAYER_ALLOWLIST = {
   // server -> db: small, refactor to services (getGoogleAccount etc.)
-  "src/mcp/tools/auth-helpers.ts": {
-    layer: "server",
-    reason: "user lookup in resolveUserId",
-  },
-  "src/mcp/tools/rooms-tools.ts": {
-    layer: "server",
-    reason: "room catalog select",
-  },
-  "src/mcp/tools/booking-tools.ts": {
-    layer: "server",
-    reason: "booking mirror insert/update",
-  },
   // server -> db: large, fixed during the Phase D splits
   "src/app/api/calendar/route.ts": {
     layer: "server",
