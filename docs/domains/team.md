@@ -1,6 +1,6 @@
 # Team
 
-Code paths: `src/services/team/**` `src/app/api/teams/**` `src/app/(auth)/teams/page.tsx` `src/app/(auth)/teams/[slug]/page.tsx` `src/lib/team-pages.ts` `src/components/teams/**` `src/hooks/use-teams.ts` `src/hooks/use-teammate-options.ts` `src/mcp/tools/team-crud-tools.ts` `src/mcp/tools/team-member-tools.ts` `src/mcp/tools/auth-helpers.ts` `src/db/schema.ts`
+Code paths: `src/services/team/**` `src/app/api/teams/**` `src/app/(auth)/teams/page.tsx` `src/app/(auth)/teams/[slug]/page.tsx` `src/lib/team-pages.ts` `src/lib/domain/team-roles.ts` `src/components/teams/**` `src/hooks/use-teams.ts` `src/hooks/use-teammate-options.ts` `src/mcp/tools/team-crud-tools.ts` `src/mcp/tools/team-member-tools.ts` `src/mcp/tools/auth-helpers.ts` `src/db/schema.ts`
 
 ## Purpose
 
@@ -9,7 +9,7 @@ Teams are the tenant boundary: projects, tasks and the "teammate" relation hang 
 ## Entry points
 
 - `src/services/team/team-service.ts` (`TeamService`; member rules in `lockAndAuthorizeMemberChange`).
-- Role rule: `hasTeamRole` / `ROLE_PRIORITY` in `src/services/team/team-types.ts`. Teammate relation: `UserService.areTeammates` in `src/services/user.ts`.
+- Role rule: `hasTeamRole` / `ROLE_PRIORITY` in `src/lib/domain/team-roles.ts` (client code imports it from there). Teammate relation: `UserService.areTeammates` in `src/services/user.ts`.
 - Tests to start from: `tests/services/team.test.ts`, `tests/security/issue-99-team-members.test.ts`.
 
 ## Data
@@ -47,7 +47,7 @@ Schema: `src/db/schema.ts` (`team`, `team_member`). Not obvious from it:
 - `GET /api/teams` returns 400 (not 401) without a user. REST GET team returns every member's email.
 - Cascade: deleting a user deletes every team they own, and with it that team's projects, tasks, comments and sessions.
 - Removing someone from a team immediately cuts their calendar visibility (teammate relation).
-- Layering debt: `src/lib/team-pages.ts` imports `@/db`; `src/components/teams/team-roles.ts` and `use-team-members.ts` import runtime values (`TeamRoleSchema`, `ROLE_PRIORITY`) from `@/services/team/team-types`.
+- Layering debt: `src/lib/team-pages.ts` imports `@/db` (not covered by the layer rule).
 
 ## Related ADRs
 

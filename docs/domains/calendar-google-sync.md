@@ -1,6 +1,6 @@
 # Calendar and Google sync
 
-Code paths: `src/services/google-calendar.ts` `src/services/google-calendar/**` `src/app/api/calendar/**` `src/utils/calendar-sync-reconciler.ts` `src/utils/calendar-event-tracker.ts` `src/utils/mock-google-calendar.ts` `src/utils/mock-google-calendar-data.ts` `src/utils/calendar-utils.ts` `src/app/(auth)/calendar/**` `src/components/calendar/**` `src/components/settings/settings-calendar-*.tsx` `src/hooks/use-calendar-settings.ts` `src/constants/calendar.ts` `src/mock-data/calendar-events.ts` `src/mcp/tools/agenda-tools.ts` `src/mcp/context.ts` `scripts/cleanup-test-calendar.ts`
+Code paths: `src/services/google-calendar.ts` `src/services/google-calendar/**` `src/app/api/calendar/**` `src/services/calendar/**` `src/services/google-account.ts` `src/utils/calendar-sync-reconciler.ts` `src/utils/calendar-event-tracker.ts` `src/utils/mock-google-calendar.ts` `src/utils/mock-google-calendar-data.ts` `src/utils/calendar-utils.ts` `src/app/(auth)/calendar/**` `src/components/calendar/**` `src/components/settings/settings-calendar-*.tsx` `src/hooks/use-calendar-settings.ts` `src/constants/calendar.ts` `src/mock-data/calendar-events.ts` `src/mcp/tools/agenda-tools.ts` `src/mcp/context.ts` `scripts/cleanup-test-calendar.ts`
 
 ## Purpose
 
