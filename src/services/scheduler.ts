@@ -7,7 +7,7 @@ import {
   booking,
   type EventType,
 } from "@/db/schema";
-import { asc, eq, and, gte, lte, inArray, or, sql } from "drizzle-orm";
+import { asc, eq, and, gte, lte, inArray, isNull, or, sql } from "drizzle-orm";
 import { GoogleCalendarService } from "./google-calendar";
 import { RoomService } from "./rooms";
 
@@ -142,6 +142,20 @@ export class SchedulerService {
     return db
       .select()
       .from(eventType)
+      .orderBy(asc(eventType.duration), asc(eventType.name));
+  }
+
+  /**
+   * The user's own event types plus the shared system templates (null userId),
+   * ordered by duration then name.
+   */
+  public static async getEventTypesWithDefaults(
+    userId: string,
+  ): Promise<EventType[]> {
+    return db
+      .select()
+      .from(eventType)
+      .where(or(eq(eventType.userId, userId), isNull(eventType.userId)))
       .orderBy(asc(eventType.duration), asc(eventType.name));
   }
 
