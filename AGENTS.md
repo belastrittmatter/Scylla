@@ -16,15 +16,14 @@ bun run db:up          # Postgres via docker compose; then `bun run db:push`
 bun run test:mcp       # MCP tool contract + health check (needs DB env)
 ```
 
-CI (`.github/workflows/ci.yml`) splits tests. Do not run bare `bun test`: it also runs suites CI skips.
+CI (`.github/workflows/ci.yml`) splits tests into a no-DB job and a Postgres job; run the same sets locally:
 
 ```bash
 # unit/UI: no DB
-bun test tests/ui tests/utils tests/test-utils tests/client/calendar-settings.test.ts
+bun test tests/ui tests/utils tests/test-utils tests/structure tests/client/calendar-settings.test.ts
 # integration: needs Postgres (after `bun run db:push --force`) and
 # DATABASE_URL, BETTER_AUTH_SECRET (32+ chars), BETTER_AUTH_URL, NEXT_PUBLIC_APP_URL
-bun test tests/api tests/actions tests/services tests/db tests/client/api-client.test.ts tests/client/use-user-search.test.ts
-bun test tests/security tests/lib   # tests/security and tests/lib are not run in CI yet; run when touching auth or authorization
+bun test tests/api tests/actions tests/services tests/db tests/security tests/lib tests/client/api-client.test.ts tests/client/use-user-search.test.ts
 ```
 
 Copy `.env.example` for local values. Single test: `bun test <file>`.

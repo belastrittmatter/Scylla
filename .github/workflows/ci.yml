@@ -85,8 +85,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Run unit & UI test suites
-        run: bun test tests/ui tests/utils tests/test-utils tests/client/calendar-settings.test.ts
+      - name: Run unit, UI & structure test suites
+        run: bun test tests/ui tests/utils tests/test-utils tests/structure tests/client/calendar-settings.test.ts
 
   integration-tests:
     name: Integration, DB & MCP Tests
@@ -125,8 +125,8 @@ jobs:
         env:
           DATABASE_URL: "postgres://postgres:postgres@localhost:5432/scylla_test"
 
-      - name: Run database, service, action & API test suites
-        run: bun test tests/api tests/actions tests/services tests/db tests/client/api-client.test.ts tests/client/use-user-search.test.ts
+      - name: Run database, service, action, API & security test suites
+        run: bun test tests/api tests/actions tests/services tests/db tests/security tests/lib tests/client/api-client.test.ts tests/client/use-user-search.test.ts
         env:
           DATABASE_URL: "postgres://postgres:postgres@localhost:5432/scylla_test"
           BETTER_AUTH_SECRET: "ci_dummy_secret_ci_dummy_secret_32_chars_min"
