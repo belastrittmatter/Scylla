@@ -1,5 +1,4 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { TeamService } from "@/services/team/team-service";
 import { ProjectService } from "@/services/project/project-service";
 import { TaskService } from "@/services/task/task-service";
 import type { McpToolContext } from "../types";

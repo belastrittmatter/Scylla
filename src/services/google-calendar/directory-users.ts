@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import type { DirectoryUser } from "./types";
 import { directoryCache } from "./directory-cache";
-import { parseGoogleUser } from "./parsers";
+import { filterDirectoryUsers, parseGoogleUser } from "./parsers";
 import { refreshAccountToken, getAccessToken } from "./tokens";
 import { fetchWithMock } from "./transport";
 
@@ -14,24 +14,8 @@ export async function searchDirectoryUsers(
     string | { accountRecord?: unknown; accessToken?: string },
 ): Promise<DirectoryUser[]> {
   const q = query.trim();
-  const lowerQuery = q.toLowerCase();
-  const filterUsers = (users: DirectoryUser[]): DirectoryUser[] => {
-    if (!q) return users;
-    const filtered = users.filter(
-      (u) =>
-        u.name.toLowerCase().includes(lowerQuery) ||
-        u.email.toLowerCase().includes(lowerQuery) ||
-        (u.title && u.title.toLowerCase().includes(lowerQuery)) ||
-        (u.department && u.department.toLowerCase().includes(lowerQuery)),
-    );
-    if (
-      q.includes("@") &&
-      !filtered.some((u) => u.email.toLowerCase() === lowerQuery)
-    ) {
-      return [...filtered, parseGoogleUser(q)];
-    }
-    return filtered;
-  };
+  const filterUsers = (users: DirectoryUser[]) =>
+    filterDirectoryUsers(users, q);
 
   const options =
     typeof accessTokenOrOptions === "object" && accessTokenOrOptions !== null

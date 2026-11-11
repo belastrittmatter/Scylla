@@ -141,3 +141,29 @@ export function parseGoogleUser(
     department,
   };
 }
+
+/**
+ * Filters directory users by name, email, title or department substring.
+ * An email-like query with no exact match is appended as a synthetic user.
+ */
+export function filterDirectoryUsers(
+  users: DirectoryUser[],
+  q: string,
+): DirectoryUser[] {
+  if (!q) return users;
+  const lowerQuery = q.toLowerCase();
+  const filtered = users.filter(
+    (u) =>
+      u.name.toLowerCase().includes(lowerQuery) ||
+      u.email.toLowerCase().includes(lowerQuery) ||
+      (u.title && u.title.toLowerCase().includes(lowerQuery)) ||
+      (u.department && u.department.toLowerCase().includes(lowerQuery)),
+  );
+  if (
+    q.includes("@") &&
+    !filtered.some((u) => u.email.toLowerCase() === lowerQuery)
+  ) {
+    return [...filtered, parseGoogleUser(q)];
+  }
+  return filtered;
+}
