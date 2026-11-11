@@ -15,13 +15,15 @@ Defined in `eslint/layer-rules.mjs`. `import type` is always allowed.
 
 - Client (`src/components/**`, `src/hooks/**`): no runtime `@/db*` or `@/services*`; never `@/lib/auth` (use `@/lib/auth-client`) or `@/lib/team-pages`. Move pure runtime values to `src/lib/domain/*`.
 - Server entry points (`src/app/**/route.ts`, `src/app/api/**`, `src/actions/**`, `src/mcp/tools/**`): no runtime `@/db*` or `drizzle-orm`. Add or reuse a function in `src/services/<domain>/`.
-- Not covered: `src/mcp/context.ts` (MCP composition root), `src/lib/**`, `src/utils/**`.
+- Not covered: `src/mcp/context.ts` (MCP composition root), `src/lib/**`, `src/utils/**`, pages and server components (`page.tsx`, `layout.tsx`), dynamic `import()`, and relative imports such as `../db` (the rules match `@/` specifiers only).
 - Allowlist: `LAYER_ALLOWLIST` in the same file (rule relaxed per file). `tests/structure/layer-allowlist.test.ts` fails when an entry no longer violates.
 
 ## Authorization (structure tests)
 
 `tests/structure/auth-scan.ts` parses sources with the TypeScript compiler API (comments and strings never count) and follows same-file helpers.
 
-- `route-auth.test.ts`: every exported HTTP handler in `src/app/**/route.ts` (including `.well-known`) calls `resolveUserId`, `resolveActionUserId`, `auth.api.getSession`, `getAgentSession` or `requireMcpAuth`. Intentionally public handlers live in `PUBLIC_ROUTES` with a justification; stale entries fail.
+The check is structural, not flow analysis: the call must be a statement in the handler's top-level body (expression statement, variable initialiser, assignment, `if (!(await x()))` guard or `return x()`; statements of a top-level `try` count), awaited when the handler is async for route checks, or a top-level call to a same-file helper that satisfies the same rule. Calls in branches, loops or closures do not count. It does not prove the result is used (e.g. that a falsy session returns 401).
+
+- `route-auth.test.ts`: every exported HTTP handler in `src/app/**/route.ts` (including `.well-known`) calls `resolveUserId`, `resolveActionUserId`, `auth.api.getSession`, `auth.api.getAgentSession` or `requireMcpAuth` (also via a same-file `const h = requireMcpAuth(...)` wrapper); `getSession` on any other receiver does not count. Intentionally public handlers live in `PUBLIC_ROUTES` with a justification; stale entries fail.
 - `mcp-tool-scope.test.ts`: every `server.registerTool` handler calls `verifyScope`, `ctx.assertScope` or `enforceToolScope`.
 - These checks prove identity/scope only. Resource checks (team membership, ownership) are still your job; see the domain doc.
