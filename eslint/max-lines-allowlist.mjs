@@ -19,7 +19,6 @@ export const MAX_LINES_ALLOWLIST = {
     max: 1584,
     reason: "Phase D: split by calendar concern",
   },
-  "src/db/schema.ts": { max: 1186, reason: "Phase D: split schema by domain" },
   "src/mcp/tools/task-tools.ts": {
     max: 1064,
     reason: "Phase D: split task tools",
