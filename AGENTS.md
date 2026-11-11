@@ -32,7 +32,7 @@ Copy `.env.example` for local values. Single test: `bun test <file>`.
 - `actions/` Server Actions (`'use server'`); identity via `resolveActionUserId()` in `actions/auth-helper.ts`.
 - `mcp/` MCP server: `tools/` (one module per area), `context.ts` (identity + scopes), `schemas/`, `prompts.ts`.
 - `services/` business logic and DB access, grouped by domain.
-- `db/` Drizzle schema and client. `lib/` auth config, API client, validations. `constants/` shared constants (agent capability/scope catalogue).
+- `db/` Drizzle schema (`db/schema/`, one file per domain + `relations.ts`, barrel `index.ts`) and client. `lib/` auth config, API client, validations. `constants/` shared constants (agent capability/scope catalogue).
 - `components/` UI (`ui/` primitives, one folder per feature); `hooks/` client hooks.
 
 ## Rules

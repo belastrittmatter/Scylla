@@ -1,6 +1,6 @@
 # Task
 
-Code paths: `src/services/task/**` `src/lib/domain/task-permissions.ts` `src/services/task-seed.ts` `src/app/api/tasks/**` `src/app/(auth)/tasks/**` `src/actions/task-actions.ts` `src/actions/task-action-types.ts` `src/components/tasks/**` `src/components/mcp-ui/task-board-*.ts*` `src/mcp/tools/task-*.ts` `src/db/schema.ts`
+Code paths: `src/services/task/**` `src/lib/domain/task-permissions.ts` `src/services/task-seed.ts` `src/app/api/tasks/**` `src/app/(auth)/tasks/**` `src/actions/task-actions.ts` `src/actions/task-action-types.ts` `src/components/tasks/**` `src/components/mcp-ui/task-board-*.ts*` `src/mcp/tools/task-*.ts` `src/db/schema/tasks.ts`
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Team-scoped work items with status, priority, assignee, optional start date (nev
 
 ## Data
 
-Schema: `src/db/schema.ts` (`task`, `task_comment`, `task_time_session`). Not obvious from it:
+Schema: `src/db/schema/tasks.ts` (`task`, `task_comment`, `task_time_session`). Not obvious from it:
 
 - `status`/`priority` are plain text validated by zod (no DB enum).
 - `task_time_session` has a partial unique index on `taskId WHERE ended_at IS NULL` (one active session per task).

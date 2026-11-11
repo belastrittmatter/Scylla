@@ -1,6 +1,6 @@
 # Auth
 
-Code paths: `src/lib/auth.ts` `src/lib/auth-client.ts` `src/lib/auth/**` `src/lib/validations/user.ts` `src/proxy.ts` `src/app/api/auth/**` `src/app/.well-known/**` `src/app/auth/**` `src/app/sign-in/**` `src/app/(auth)/layout.tsx` `src/app/(auth)/account/**` `src/actions/auth-helper.ts` `src/services/api-utils.ts` `src/components/auth/**` `src/components/auth-provider.tsx` `src/components/settings/account-settings-view.tsx` `src/components/settings/connected-accounts-card.tsx` `next.config.ts` `src/db/schema.ts`
+Code paths: `src/lib/auth.ts` `src/lib/auth-client.ts` `src/lib/auth/**` `src/lib/validations/user.ts` `src/proxy.ts` `src/app/api/auth/**` `src/app/.well-known/**` `src/app/auth/**` `src/app/sign-in/**` `src/app/(auth)/layout.tsx` `src/app/(auth)/account/**` `src/actions/auth-helper.ts` `src/services/api-utils.ts` `src/components/auth/**` `src/components/auth-provider.tsx` `src/components/settings/account-settings-view.tsx` `src/components/settings/connected-accounts-card.tsx` `next.config.ts` `src/db/schema/auth.ts`
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Human sign-in (Google only, better-auth), sessions, account linking and deletion
 
 ## Data
 
-Schema: `src/db/schema.ts` (`user`, `session`, `account`, `verification`). OAuth and agent tables: see `agent-mcp.md`. Not obvious from it: `account` holds the Google `accessToken`/`refreshToken`; `user.role` is global, not a team role; there is no 2FA table.
+Schema: `src/db/schema/auth.ts` (`user`, `session`, `account`, `verification`). OAuth and agent tables: see `agent-mcp.md`. Not obvious from it: `account` holds the Google `accessToken`/`refreshToken`; `user.role` is global, not a team role; there is no 2FA table.
 
 ## Invariants
 

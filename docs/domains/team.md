@@ -1,6 +1,6 @@
 # Team
 
-Code paths: `src/services/team/**` `src/app/api/teams/**` `src/app/(auth)/teams/page.tsx` `src/app/(auth)/teams/[slug]/page.tsx` `src/lib/team-pages.ts` `src/lib/domain/team-roles.ts` `src/components/teams/**` `src/hooks/use-teams.ts` `src/hooks/use-teammate-options.ts` `src/mcp/tools/team-crud-tools.ts` `src/mcp/tools/team-member-tools.ts` `src/mcp/tools/auth-helpers.ts` `src/db/schema.ts`
+Code paths: `src/services/team/**` `src/app/api/teams/**` `src/app/(auth)/teams/page.tsx` `src/app/(auth)/teams/[slug]/page.tsx` `src/lib/team-pages.ts` `src/lib/domain/team-roles.ts` `src/components/teams/**` `src/hooks/use-teams.ts` `src/hooks/use-teammate-options.ts` `src/mcp/tools/team-crud-tools.ts` `src/mcp/tools/team-member-tools.ts` `src/mcp/tools/auth-helpers.ts` `src/db/schema/teams.ts`
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Teams are the tenant boundary: projects, tasks and the "teammate" relation hang 
 
 ## Data
 
-Schema: `src/db/schema.ts` (`team`, `team_member`). Not obvious from it:
+Schema: `src/db/schema/teams.ts` (`team`, `team_member`). Not obvious from it:
 
 - `team_member.role` is plain text (default `member`, no enum or check).
 - `user.role` is a GLOBAL admin/member flag, unrelated to team roles (only used for room sync).

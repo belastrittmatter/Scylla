@@ -1,6 +1,6 @@
 # Project
 
-Code paths: `src/services/project/**` `src/app/api/projects/**` `src/app/(auth)/projects/**` `src/app/(auth)/teams/[slug]/projects/**` `src/components/projects/**` `src/hooks/use-projects.ts` `src/mcp/tools/project-crud-tools.ts` `src/db/schema.ts`
+Code paths: `src/services/project/**` `src/app/api/projects/**` `src/app/(auth)/projects/**` `src/app/(auth)/teams/[slug]/projects/**` `src/components/projects/**` `src/hooks/use-projects.ts` `src/mcp/tools/project-crud-tools.ts` `src/db/schema/teams.ts`
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Named, coloured, status-tracked groupings of tasks inside one team. Bookings can
 
 ## Data
 
-Schema: `src/db/schema.ts` (`project`). Not obvious from it:
+Schema: `src/db/schema/teams.ts` (`project`). Not obvious from it:
 
 - Slugs are unique per team, not globally.
 - `task.projectId` CASCADEs (deleting a project deletes its tasks); `booking.projectId` is SET NULL.
