@@ -48,7 +48,6 @@ Schema: `src/db/schema.ts` (`booking`, `event_type`, `schedule`, `meeting_room`)
 
 - Known issue (unfixed): `createBookingAction` skips the project-membership and event-type-ownership checks that `POST /api/bookings` enforces; no reschedule path validates `projectId`.
 - Known issue (unfixed): MCP `book_meeting` bypasses `BookingService.createBooking` (direct `GoogleCalendarService.createEvent` + `db.insert`): no room active/capacity check, no series support, no Google rollback on DB failure.
-- Known issue (unfixed): `GET /api/event-types/[slug]` has no handler-level session check (the proxy supplies it), falls back to a fabricated host ("Alex Rivera") and exposes the host email. Unused by the UI.
 - Known issue (unfixed): `list_event_types` returns all users' event types when `ctx.userId` is undefined (agent-only session).
 - Known issue (unfixed): `GoogleCalendarService.updateEvent` fakes success on 403/429 (always in test), so DB and Google drift silently after reschedule. `cancel`/`cancelSeries` also swallow Google delete failures.
 - Organizer without a Google account: `getOrganizerToken` returns undefined and `GoogleCalendarService.getAccessToken(undefined)` falls back to server env credentials (event lands on the server account's calendar).

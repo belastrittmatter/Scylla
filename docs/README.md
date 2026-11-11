@@ -10,3 +10,5 @@ Start from `AGENTS.md` (repo root); it routes you to the right page here.
 - `presentations/`: talk material such as `mcp-deep-dive.md`. May be out of date; never treat it as a spec.
 
 "Known issue (unfixed)" in a domain doc marks a real bug or gap that was documented, not fixed.
+
+- [guardrails.md](guardrails.md): lint and structure-test guardrails, allowlists.
