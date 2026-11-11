@@ -1,8 +1,6 @@
 import { GoogleCalendarService } from "@/services/google-calendar";
 import { UserService } from "@/services/user";
-import { db } from "@/db";
-import { account, user } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { getGoogleAccount } from "@/services/google-account";
 import type { McpToolContext, McpUser } from "./types";
 import { InsufficientScopeError } from "./tools/auth-helpers";
 
@@ -115,22 +113,11 @@ export function createMcpToolContext(
       accessTokenPromise = (async () => {
         if (userId) {
           try {
-            const userAccounts = await db
-              .select()
-              .from(account)
-              .where(
-                and(
-                  eq(account.userId, userId),
-                  eq(account.providerId, "google"),
-                ),
-              )
-              .limit(1);
+            const googleAccount = await getGoogleAccount(userId);
 
-            if (userAccounts.length > 0) {
+            if (googleAccount) {
               const refreshedToken =
-                await GoogleCalendarService.refreshAccountToken(
-                  userAccounts[0],
-                );
+                await GoogleCalendarService.refreshAccountToken(googleAccount);
               if (refreshedToken) return refreshedToken;
             }
           } catch (err) {
@@ -156,12 +143,8 @@ export function createMcpToolContext(
       currentUserPromise = (async () => {
         if (userId) {
           try {
-            const users = await db
-              .select()
-              .from(user)
-              .where(eq(user.id, userId))
-              .limit(1);
-            if (users.length > 0) return users[0];
+            const found = await UserService.getUserById(userId);
+            if (found) return found;
           } catch (err) {
             console.warn("Could not query user by id:", err);
           }

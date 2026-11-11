@@ -2,9 +2,7 @@ import { SchedulerService } from "@/services/scheduler";
 import { FindSlotsParamsSchema } from "@/actions/schemas";
 import { resolveUserId } from "@/services/api-utils";
 import { UserService } from "@/services/user";
-import { db } from "@/db";
-import { account } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { getGoogleAccount } from "@/services/google-account";
 
 export async function POST(req: Request) {
   try {
@@ -44,13 +42,7 @@ export async function POST(req: Request) {
     }
 
     // Availability is read with the caller's own Google credentials, never the server's.
-    const [googleAccount] = await db
-      .select()
-      .from(account)
-      .where(
-        and(eq(account.userId, callerId), eq(account.providerId, "google")),
-      )
-      .limit(1);
+    const googleAccount = (await getGoogleAccount(callerId)) ?? undefined;
 
     const slots = await SchedulerService.findSlots({
       ...parseResult.data,

@@ -1,9 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { account } from "@/db/schema";
+import { getGoogleAccessOptions } from "@/services/google-account";
 import { UserService, type Teammate } from "@/services/user";
 import { RoomService, type RoomFilter } from "@/services/rooms";
 import {
@@ -27,17 +25,7 @@ import {
 import { resolveActionUserId, type ActionResult } from "./auth-helper";
 
 /** The caller's Google account, so directory/room lookups run as them. */
-async function googleOptionsFor(userId: string) {
-  const [googleAccount] = await db
-    .select()
-    .from(account)
-    .where(and(eq(account.userId, userId), eq(account.providerId, "google")))
-    .limit(1);
-  return {
-    accountRecord: googleAccount,
-    accessToken: googleAccount?.accessToken ?? undefined,
-  };
-}
+const googleOptionsFor = getGoogleAccessOptions;
 
 export async function searchTeammatesAction(
   query: string = "",

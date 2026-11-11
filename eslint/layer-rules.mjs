@@ -46,21 +46,9 @@ export const CLIENT_BANNED_PATHS = [
  */
 export const LAYER_ALLOWLIST = {
   // server -> db: small, refactor to services (getGoogleAccount etc.)
-  "src/app/api/users/search/route.ts": {
-    layer: "server",
-    reason: "Google account lookup",
-  },
-  "src/app/api/rooms/route.ts": {
-    layer: "server",
-    reason: "Google account lookup",
-  },
   "src/app/api/rooms/sync/route.ts": {
     layer: "server",
     reason: "admin role lookup",
-  },
-  "src/app/api/slots/find/route.ts": {
-    layer: "server",
-    reason: "Google account lookup",
   },
   "src/app/api/event-types/route.ts": {
     layer: "server",
@@ -69,10 +57,6 @@ export const LAYER_ALLOWLIST = {
   "src/app/api/bookings/route.ts": {
     layer: "server",
     reason: "project/event type lookup",
-  },
-  "src/actions/booking-actions.ts": {
-    layer: "server",
-    reason: "Google account lookup",
   },
   "src/mcp/tools/auth-helpers.ts": {
     layer: "server",
