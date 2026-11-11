@@ -54,8 +54,4 @@ export const LAYER_ALLOWLIST = {
     layer: "server",
     reason: "large; booking range queries",
   },
-  "src/mcp/tools/task-tools.ts": {
-    layer: "server",
-    reason: "large; session stats + user lookups",
-  },
 };

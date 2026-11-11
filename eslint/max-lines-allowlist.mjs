@@ -19,10 +19,6 @@ export const MAX_LINES_ALLOWLIST = {
     max: 1584,
     reason: "Phase D: split by calendar concern",
   },
-  "src/mcp/tools/task-tools.ts": {
-    max: 1064,
-    reason: "Phase D: split task tools",
-  },
   "src/app/api/calendar/route.ts": {
     max: 769,
     reason: "move logic to services/calendar",
