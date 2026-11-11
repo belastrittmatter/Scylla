@@ -45,7 +45,6 @@ export const CLIENT_BANNED_PATHS = [
  * @type {Record<string, { layer: "client" | "server"; reason: string }>}
  */
 export const LAYER_ALLOWLIST = {
-  // server -> db: small, refactor to services (getGoogleAccount etc.)
   // server -> db: large, fixed during the Phase D splits
   "src/app/api/calendar/route.ts": {
     layer: "server",
