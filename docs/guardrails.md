@@ -31,3 +31,11 @@ The check is structural, not flow analysis: the call must be a statement in the 
 ## Instruction size (structure test)
 
 `tests/structure/instruction-size.test.ts` caps what agents load into context: `AGENTS.md` at 12 KB and each `docs/domains/*.md` at 8 KB. When a page hits its budget, cut what the code already shows (file lists, schema columns) or move detail into a skill; do not raise the cap.
+
+## Doc drift (CI warning)
+
+`scripts/doc-drift.ts` (job `doc-drift` in `.github/workflows/ci.yml`, pull requests only) warns when a file matching a domain's `Code paths:` line changed but that domain's `docs/domains/<x>.md` did not. The globs are parsed from the docs at runtime, so the docs are the single source of truth; `tests/scripts/doc-drift.test.ts` fails when a glob matches no tracked file (stale path). Output: `::warning` annotations plus a step summary.
+
+- Warning only: the job is `continue-on-error`, always exits 0 and is not part of the `ci` gate. Follow-up: make it a hard failure once the Code paths are proven accurate; the PR template checkbox ("Updated the relevant `docs/` page, or N/A") is the escape hatch for a real N/A.
+- Local run: `bun run scripts/doc-drift.ts --base origin/main`.
+- Only changed files in a domain's `Code paths:` count; adding a new source file means adding it to the doc's `Code paths:` line.
