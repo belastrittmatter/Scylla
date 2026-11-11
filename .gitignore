@@ -45,3 +45,5 @@ next-env.d.ts
 /.mcp-cache/
 # super-board run output
 docs/super-board/
+# better-auth CLI output (db:auth-generate); merge into src/db/schema/auth*.ts by hand
+/.better-auth/

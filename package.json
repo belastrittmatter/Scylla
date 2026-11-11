@@ -20,7 +20,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:seed": "bun run src/db/seed.ts",
-    "db:auth-generate": "better-auth generate --output src/db/schema.ts",
+    "db:auth-generate": "better-auth generate --yes --output .better-auth/schema.generated.ts",
     "test": "bun test",
     "test:cleanup-calendar": "bun run scripts/cleanup-test-calendar.ts",
     "test:mcp": "bun run scripts/test-mcp-tools.ts",
