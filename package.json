@@ -24,7 +24,7 @@
     "test": "bun test",
     "test:cleanup-calendar": "bun run scripts/cleanup-test-calendar.ts",
     "test:mcp": "bun run scripts/test-mcp-tools.ts",
-    "test:unit": "bun test tests/ui tests/utils tests/test-utils tests/structure tests/client/calendar-settings.test.ts",
+    "test:unit": "bun test tests/ui tests/utils tests/test-utils tests/structure tests/scripts tests/client/calendar-settings.test.ts",
     "check": "bun run lint && bun run typecheck && bun run format:check && bun run test:unit",
     "check:db": "bun test tests/api tests/actions tests/services tests/db tests/security tests/lib tests/client/api-client.test.ts tests/client/use-user-search.test.ts"
   },
