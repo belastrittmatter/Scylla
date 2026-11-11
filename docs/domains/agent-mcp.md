@@ -32,7 +32,7 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 
 ## Authorization model
 
-- Scope check styles: `verifyScope(ctx, scope)` RETURNS an `isError` result (older modules: user, rooms, agenda, schedule, booking, invite, task-tools); `ctx.assertScope(scope)` THROWS `InsufficientScopeError`, caught by `formatToolError` (CRUD modules). `enforceToolScope` is an unused alias of `assertScope`. A tool counts as authorized if it uses any of the three.
+- Scope check styles: `verifyScope(ctx, scope)` RETURNS an `isError` result (older modules: user, rooms, agenda, schedule, booking, invite, task query/write/board/time, `list_teams`, `list_projects`, `create_project`); `ctx.assertScope(scope)` THROWS `InsufficientScopeError`, caught by `formatToolError` (CRUD modules). `enforceToolScope` is an unused alias of `assertScope`. A tool counts as authorized if it uses any of the three.
 - Agent management endpoints (`/api/agents/*`) use the session cookie only; revoke is scoped by `agent.user_id`.
 - Per-tool scopes and checks: the "Authorization model" of each domain doc.
 
@@ -56,7 +56,7 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 - `/api/mcp`, `/api/agents/*` and `/.well-known/*` are not in the proxy's `PROTECTED_API_PREFIXES`; auth is entirely in the handlers.
 - Consent must use the dedicated `createAuthClient({ disableDefaultFetchPlugins: true, plugins: [oauthProviderClient()] })` in `use-consent-form.ts`; hand-rolled `fetch` loses the signed `oauth_query` ("missing oauth query"). The global `authClient` must keep its default fetch plugins.
 - After editing `src/components/mcp-ui/**` run `bun run build:mcp-ui` and commit `src/utils/mcp-ui-bundle.json`; otherwise production serves the old UI. `bun run build` also rewrites it (revert the drift).
-- Tests and `scripts/test-mcp-tools.ts` read the SDK's private `_registeredTools`. `task-tools.ts` (about 1,000 lines) and `schedule-tools.ts` still import `@/db` directly (layer-rule debt, in `LAYER_ALLOWLIST`). Other tools go through services; `booking-tools.ts` mirrors bookings via `src/services/booking/booking-record-service.ts`.
+- Tests and `scripts/test-mcp-tools.ts` read the SDK's private `_registeredTools`. `schedule-tools.ts` still imports `@/db` directly (layer-rule debt, in `LAYER_ALLOWLIST`). Other tools go through services; `booking-tools.ts` mirrors bookings via `src/services/booking/booking-record-service.ts`.
 
 ## Related ADRs
 

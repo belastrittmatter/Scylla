@@ -40,7 +40,7 @@ Schema: `src/db/schema/teams.ts` (`project`). Not obvious from it:
 - Known issue (unfixed): `resolveProject`'s slug fallback picks the FIRST matching slug across all of the caller's teams, so it is ambiguous when two of the caller's teams share a project slug.
 - Known issue (unfixed): `create_project` via MCP returns raw DB unique-violation text, while REST maps it to 409.
 - Deleting a project silently deletes all its tasks, comments and sessions; no REST, MCP or UI path warns.
-- Project tools are scattered: `list_projects` and `create_project` sit in `task-tools.ts`, `createProjectAction` in `task-actions.ts`.
+- `createProjectAction` lives in `task-actions.ts`, not with the project tools.
 - Project slugs are not checked against the UUID shape (team slugs are). `updateProject` can change a slug that UI URLs depend on.
 - `get_task_board`'s `projectId` is looked up by id only; `GET /api/projects?slug=` requires `teamId`. REST `?status=` is validated against the enum (400 on invalid).
 - `ProjectService.listProjects` is unscoped and has no callers.

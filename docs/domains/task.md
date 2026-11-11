@@ -9,7 +9,7 @@ Team-scoped work items with status, priority, assignee, optional start date (nev
 ## Entry points
 
 - `src/services/task/task-service.ts` (`TaskService`); write rule `canMutateTasks` in `src/lib/domain/task-permissions.ts`.
-- MCP: `src/mcp/tools/task-tools.ts`, `task-crud-tools.ts`. UI: `src/components/tasks/task-dashboard.tsx`.
+- MCP: `src/mcp/tools/task-tools.ts` (aggregator over the `task-*-tools.ts` modules), `task-crud-tools.ts`. UI: `src/components/tasks/task-dashboard.tsx`.
 - Tests to start from: `tests/services/task.test.ts`, `tests/api/tasks.test.ts`, `tests/security/issue-99-team-task-mcp.test.ts`.
 
 ## Data
@@ -36,19 +36,19 @@ Schema: `src/db/schema/tasks.ts` (`task`, `task_comment`, `task_time_session`). 
 - Read (list, get, board, timeline, comments): any member incl. viewers. REST/actions: `TeamService.isTeamMember`; MCP: `resolveTeamAndVerifyAccess(teamId, uid)` with no role.
 - Write: `canMutateTasks` via `TaskService.getWriteAccess` / `assertWriteAccess`. MCP `add_task_comment` uses `resolveTeamAndVerifyAccess(..., "member")`; the comment action uses `getWriteAccess`.
 - No authorization in the service: `getTaskById`, `listTasks`, `getTaskComments`, `createTaskComment`, `getTaskTimeSessions`, `startTaskSession`, `stopTaskSession`, `reorderTaskPositions`. The caller must gate them.
-- MCP scopes: `tasks.readonly` (implied by write/delete), `tasks.write`, `tasks.delete` (never implied by bare `tasks`). Two styles: `verifyScope(ctx, ...)` returns an error result (`task-tools.ts`); `ctx.assertScope(...)` throws inside try/catch + `formatToolError` (`task-crud-tools.ts`).
+- MCP scopes: `tasks.readonly` (implied by write/delete), `tasks.write`, `tasks.delete` (never implied by bare `tasks`). Two styles: `verifyScope(ctx, ...)` returns an error result (`task-{query,write,board,time}-tools.ts`); `ctx.assertScope(...)` throws inside try/catch + `formatToolError` (`task-crud-tools.ts`).
 
 ## Gotchas
 
 - Known issue (unfixed): REST `POST /api/tasks` by a viewer returns 500, not 403 (`createTask` throws a plain `Error`, the route maps only "not found"). Cross-team assignee errors on POST/PATCH are also 500s.
 - Known issue (unfixed): the id-probing rule is inconsistent: `GET /api/tasks/[id]` returns 403 to non-members (PATCH/DELETE 404); actions answer "Access denied" vs "Task not found"; MCP `get_task`/`update_task`/`get_task_timeline` throw `Access denied to team '<teamId>'`, leaking the team id.
 - Known issue (unfixed): MCP `list_tasks` echoes `filter.resolvedAssigneeId`, and the MCP `resolveUserId` resolves ANY registered user by id or email, so it maps emails to user ids across tenants (`remove_team_member` and `update_team_member_role` use the same resolver).
-- `task-tools.ts` handlers THROW on domain errors (tests assert `.rejects.toThrow`); CRUD tools return `isError` results. Do not harmonize inside a pure refactor.
+- The task query/write/board/time handlers (and `list_projects`/`create_project`/`list_teams`) THROW on domain errors (tests assert `.rejects.toThrow`); CRUD tools return `isError` results. Do not harmonize inside a pure refactor.
 - `updateTaskAction` cannot change a project (`UpdateTaskPayloadSchema` has no `projectId`); only REST PATCH and MCP `update_task` can.
 - Status changes are not transactional (session started/stopped before the row update). `reorderTaskPositions` has no callers.
 - Cascades: deleting a project deletes its tasks; deleting a user deletes every task they created.
 - `TaskUser.role` is the user's GLOBAL role; team roles come from `WorkspaceData.teamMembers` (with a synthetic owner row).
-- Reverse layering debt: `task-workspace-service.ts` and `task-tools.ts` import timestamp helpers from `@/components/tasks/task-utils`; `task-tools.ts` imports `@/db` (in `LAYER_ALLOWLIST`, fixed in Phase D).
+- Timestamp helpers (`parseDbTimestampToIso`, `parseTimestampMs`) live in `src/lib/timestamps.ts` (`task-utils.ts` re-exports them for components). Session stats come from `TaskSessionService.getSessionStats` (shared by the workspace service and MCP tools); user names from `UserService.getUserSummaries`. Task MCP tools no longer import `@/db`.
 - REST `GET /api/tasks` casts `status`/`priority` filters without validating.
 
 ## Related ADRs
