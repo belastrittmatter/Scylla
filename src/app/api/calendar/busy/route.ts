@@ -6,7 +6,7 @@ import {
   type BusyInterval,
   type CalendarBusyInfo,
   type BusyEventItem,
-} from "./busy-query-handler";
+} from "@/services/calendar/busy-query";
 
 export type { BusyInterval, CalendarBusyInfo, BusyEventItem };
 

@@ -1,8 +1,9 @@
 import { GoogleCalendarService } from "@/services/google-calendar";
 import { db } from "@/db";
 import { UserService } from "@/services/user";
+import { getGoogleAccount } from "@/services/google-account";
 import { bookingHasAttendee } from "@/services/scheduler";
-import { account, booking, meetingRoom, user } from "@/db/schema";
+import { booking, meetingRoom, user } from "@/db/schema";
 import { eq, inArray, and, lte, gte, or } from "drizzle-orm";
 import type {
   BusyInterval,
@@ -61,11 +62,7 @@ export async function handleBusyQuery(params: {
   }
 
   // 1. Resolve caller's Google OAuth account
-  const accounts = await db
-    .select()
-    .from(account)
-    .where(eq(account.userId, params.callerId));
-  const googleAccount = accounts.find((a) => a.providerId === "google") || null;
+  const googleAccount = await getGoogleAccount(params.callerId);
 
   // 2. Determine allowed teammate user IDs to prevent cross-tenant lookup
   const allowedUserIds = new Set(

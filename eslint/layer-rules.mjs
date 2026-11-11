@@ -51,10 +51,6 @@ export const LAYER_ALLOWLIST = {
     layer: "server",
     reason: "large; split into services/calendar",
   },
-  "src/app/api/calendar/busy/busy-query-handler.ts": {
-    layer: "server",
-    reason: "move to services/calendar",
-  },
   "src/mcp/tools/schedule-tools.ts": {
     layer: "server",
     reason: "large; booking range queries",
