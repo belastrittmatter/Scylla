@@ -1,4 +1,4 @@
-import { canMutateTasks } from "@/services/task/task-permissions";
+import { canMutateTasks } from "@/lib/domain/task-permissions";
 import type { WorkspaceTeamMember } from "@/services/task/workspace-types";
 import { TASK_FORM_STATUSES } from "./task-types";
 import type { TaskItem, TaskStatus, Team } from "./task-types";

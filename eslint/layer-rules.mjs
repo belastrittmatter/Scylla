@@ -45,19 +45,6 @@ export const CLIENT_BANNED_PATHS = [
  * @type {Record<string, { layer: "client" | "server"; reason: string }>}
  */
 export const LAYER_ALLOWLIST = {
-  // client -> services runtime values: move to src/lib/domain/* (Phase D)
-  "src/components/tasks/task-selectors.ts": {
-    layer: "client",
-    reason: "canMutateTasks runtime import",
-  },
-  "src/components/teams/team-roles.ts": {
-    layer: "client",
-    reason: "TeamRoleSchema runtime import",
-  },
-  "src/components/teams/use-team-members.ts": {
-    layer: "client",
-    reason: "ROLE_PRIORITY runtime import",
-  },
   // server -> db: small, refactor to services (getGoogleAccount etc.)
   "src/app/api/users/search/route.ts": {
     layer: "server",
