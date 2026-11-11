@@ -19,8 +19,8 @@ export const HTTP_METHODS = new Set([
 export const ROUTE_AUTH_CALLS = new Set([
   "resolveUserId", // @/services/api-utils
   "resolveActionUserId", // @/actions/auth-helper
-  "getSession", // auth.api.getSession
-  "getAgentSession", // auth.api.getAgentSession (Agent Auth)
+  "getSession", // only as auth.api.getSession
+  "getAgentSession", // only as auth.api.getAgentSession (Agent Auth)
   "requireMcpAuth", // @better-auth/mcp
 ]);
 
@@ -33,7 +33,7 @@ export const MCP_SCOPE_CALLS = new Set([
 
 export interface HandlerResult {
   name: string;
-  calls: string[];
+  authed: boolean;
   /** false when an exported handler could not be resolved to a same-file declaration (fail closed). */
   resolved: boolean;
 }
@@ -41,7 +41,7 @@ export interface HandlerResult {
 export interface ToolResult {
   name: string;
   line: number;
-  calls: string[];
+  scoped: boolean;
   resolved: boolean;
 }
 
@@ -94,31 +94,116 @@ function localDeclarations(sf: ts.SourceFile): Map<string, ts.Node> {
   return out;
 }
 
-/** All callee names reachable from `node`, following same-file helpers that are called or passed as arguments. */
-function collectCalls(
-  node: ts.Node,
-  locals: Map<string, ts.Node>,
-  seen = new Set<string>(),
-): Set<string> {
-  const out = new Set<string>();
-  const follow = (name: string) => {
-    const target = locals.get(name);
-    if (!target || seen.has(name)) return;
-    seen.add(name);
-    for (const c of collectCalls(target, locals, seen)) out.add(c);
-  };
-  const visit = (n: ts.Node) => {
-    if (ts.isCallExpression(n)) {
-      const name = calleeName(n.expression);
-      out.add(name);
-      follow(name);
-      for (const a of n.arguments) if (ts.isIdentifier(a)) follow(a.text);
+type Accept = (call: ts.CallExpression, awaited: boolean) => boolean;
+
+function unwrap(e: ts.Expression): { expr: ts.Expression; awaited: boolean } {
+  let awaited = false;
+  for (;;) {
+    if (
+      ts.isParenthesizedExpression(e) ||
+      ts.isNonNullExpression(e) ||
+      ts.isAsExpression(e)
+    )
+      e = e.expression;
+    else if (ts.isAwaitExpression(e)) {
+      awaited = true;
+      e = e.expression;
+    } else if (
+      ts.isBinaryExpression(e) &&
+      e.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ) {
+      e = e.right; // `session = await auth.api.getSession(...)`
+    } else return { expr: e, awaited };
+  }
+}
+
+function isAsync(fn: ts.Node): boolean {
+  return (
+    ts.canHaveModifiers(fn) &&
+    (ts.getModifiers(fn)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) ??
+      false)
+  );
+}
+
+/**
+ * Expressions in statement position of a function's top-level body: expression
+ * statements, variable initialisers, `if (!x())` guards and `return x()`. Statements of a
+ * top-level `try` block count as top level. Nested blocks, branches and closures do not.
+ */
+function topLevelExpressions(fn: ts.Node): ts.Expression[] {
+  if (!ts.isFunctionLike(fn)) return [];
+  const body = (fn as ts.FunctionLikeDeclarationBase).body;
+  if (!body) return [];
+  if (!ts.isBlock(body)) return [body];
+  const out: ts.Expression[] = [];
+  const walk = (stmts: ts.NodeArray<ts.Statement>) => {
+    for (const st of stmts) {
+      if (ts.isExpressionStatement(st)) out.push(st.expression);
+      else if (ts.isVariableStatement(st)) {
+        for (const d of st.declarationList.declarations)
+          if (d.initializer) out.push(d.initializer);
+      } else if (ts.isIfStatement(st)) {
+        let c = st.expression;
+        while (ts.isParenthesizedExpression(c)) c = c.expression;
+        if (
+          ts.isPrefixUnaryExpression(c) &&
+          c.operator === ts.SyntaxKind.ExclamationToken
+        )
+          out.push(c.operand);
+      } else if (ts.isReturnStatement(st) && st.expression)
+        out.push(st.expression);
+      else if (ts.isTryStatement(st)) walk(st.tryBlock.statements);
     }
-    ts.forEachChild(n, visit);
   };
-  visit(node);
+  walk(body.statements);
   return out;
 }
+
+/**
+ * True when `fn` makes an accepted check in statement position of its top-level body,
+ * awaited when `fn` is async, or calls (top-level) a same-file helper that does.
+ * Structural, not flow analysis: see docs/guardrails.md.
+ */
+function checksAtTopLevel(
+  fn: ts.Node | undefined,
+  locals: Map<string, ts.Node>,
+  accept: Accept,
+  seen = new Set<ts.Node>(),
+): boolean {
+  if (!fn) return false;
+  if (ts.isIdentifier(fn))
+    return checksAtTopLevel(locals.get(fn.text), locals, accept, seen);
+  if (seen.has(fn)) return false;
+  seen.add(fn);
+  const needAwait = isAsync(fn);
+  for (const raw of topLevelExpressions(fn)) {
+    const { expr, awaited } = unwrap(raw);
+    if (!ts.isCallExpression(expr)) continue;
+    if (accept(expr, awaited || !needAwait)) return true;
+    if (ts.isIdentifier(expr.expression)) {
+      const helper = locals.get(expr.expression.text);
+      // A local bound to a checking wrapper, e.g. `const h = requireMcpAuth(auth, fn)`.
+      if (helper && ts.isCallExpression(helper) && accept(helper, true))
+        return true;
+      if (helper && checksAtTopLevel(helper, locals, accept, seen)) return true;
+    }
+  }
+  return false;
+}
+
+/** Route checks: `auth.api.*` session calls by full receiver, the rest by name; must be awaited. */
+const acceptRouteAuth: Accept = (call, awaited) => {
+  const name = calleeName(call.expression);
+  const ok =
+    name === "auth.api.getSession" ||
+    name === "auth.api.getAgentSession" ||
+    (!["getSession", "getAgentSession"].includes(lastSegment(name)) &&
+      ROUTE_AUTH_CALLS.has(lastSegment(name)));
+  return ok && awaited;
+};
+
+const acceptToolScope: Accept = (call) =>
+  MCP_SCOPE_CALLS.has(lastSegment(calleeName(call.expression)));
 
 export function findRouteHandlers(source: string): HandlerResult[] {
   const sf = parse(source);
@@ -173,7 +258,7 @@ export function findRouteHandlers(source: string): HandlerResult[] {
   return found.map(({ name, node }) => ({
     name,
     resolved: node !== undefined,
-    calls: node ? [...collectCalls(node, locals)] : [],
+    authed: checksAtTopLevel(node, locals, acceptRouteAuth),
   }));
 }
 
@@ -199,7 +284,7 @@ export function findTools(source: string): ToolResult[] {
         name,
         line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1,
         resolved: handler !== undefined && n.arguments.length >= 2,
-        calls: handler ? [...collectCalls(handler, locals)] : [],
+        scoped: checksAtTopLevel(handler, locals, acceptToolScope),
       });
     }
     ts.forEachChild(n, visit);
@@ -209,11 +294,9 @@ export function findTools(source: string): ToolResult[] {
 }
 
 export function hasRouteAuth(h: HandlerResult): boolean {
-  return (
-    h.resolved && h.calls.some((c) => ROUTE_AUTH_CALLS.has(lastSegment(c)))
-  );
+  return h.resolved && h.authed;
 }
 
 export function hasToolScope(t: ToolResult): boolean {
-  return t.resolved && t.calls.some((c) => MCP_SCOPE_CALLS.has(lastSegment(c)));
+  return t.resolved && t.scoped;
 }
