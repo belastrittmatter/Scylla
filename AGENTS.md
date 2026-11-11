@@ -52,17 +52,17 @@ Copy `.env.example` for local values. Single test: `bun test <file>`.
 
 ## Touching X, read Y
 
-| Touching                             | Read                                   | Code                                                   |
-| ------------------------------------ | -------------------------------------- | ------------------------------------------------------ |
-| bookings, reschedule, cancel         | `docs/domains/booking.md`              | `services/booking*`, `actions/booking-actions.ts`      |
-| shareable booking links              | `docs/domains/meeting-invite.md`       | `services/meeting-invite*`                             |
-| Google Calendar, availability, slots | `docs/domains/calendar-google-sync.md` | `services/google-calendar.ts`, `services/scheduler.ts` |
-| teams, members, roles                | `docs/domains/team.md`                 | `services/team/`                                       |
-| tasks, comments, board               | `docs/domains/task.md`                 | `services/task/`                                       |
-| projects                             | `docs/domains/project.md`              | `services/project/`                                    |
-| MCP tools, scopes, agents            | `docs/domains/agent-mcp.md`            | `mcp/`, `services/agent/`                              |
-| login, sessions, OAuth, proxy        | `docs/domains/auth.md`                 | `lib/auth.ts`, `proxy.ts`                              |
-| a past design decision               | `docs/adr/`                            |                                                        |
+| Touching                             | Read                                   | Code                                                                                             |
+| ------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| bookings, reschedule, cancel         | `docs/domains/booking.md`              | `services/booking*`, `actions/booking-actions.ts`                                                |
+| shareable booking links              | `docs/domains/meeting-invite.md`       | `services/meeting-invite*`                                                                       |
+| Google Calendar, availability, slots | `docs/domains/calendar-google-sync.md` | `services/google-calendar.ts` (facade over `services/google-calendar/`), `services/scheduler.ts` |
+| teams, members, roles                | `docs/domains/team.md`                 | `services/team/`                                                                                 |
+| tasks, comments, board               | `docs/domains/task.md`                 | `services/task/`                                                                                 |
+| projects                             | `docs/domains/project.md`              | `services/project/`                                                                              |
+| MCP tools, scopes, agents            | `docs/domains/agent-mcp.md`            | `mcp/`, `services/agent/`                                                                        |
+| login, sessions, OAuth, proxy        | `docs/domains/auth.md`                 | `lib/auth.ts`, `proxy.ts`                                                                        |
+| a past design decision               | `docs/adr/`                            |                                                                                                  |
 
 ## Agents & skills
 
