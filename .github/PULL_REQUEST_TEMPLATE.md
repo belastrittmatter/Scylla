@@ -16,3 +16,7 @@ Closes #
 <!-- Concrete explanation of how changes were verified (tests, inspector, manual checks) -->
 
 -
+
+## Docs
+
+- [ ] Updated the relevant `docs/` page (`docs/domains/…`, `docs/adr/…`), or N/A
