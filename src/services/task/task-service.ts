@@ -291,6 +291,10 @@ export class TaskService {
     return TaskSessionService.stopTaskSession(taskId, minDurationSeconds);
   }
 
+  public static async getSessionStats(taskIds: string[]) {
+    return TaskSessionService.getSessionStats(taskIds);
+  }
+
   public static async getTaskTimeSessions(taskId: string) {
     return TaskSessionService.getTaskTimeSessions(taskId);
   }

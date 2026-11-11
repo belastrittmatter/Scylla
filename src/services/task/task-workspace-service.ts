@@ -1,4 +1,3 @@
-import { parseDbTimestampToIso } from "@/components/tasks/task-utils";
 import { db } from "@/db";
 import {
   user,
@@ -7,11 +6,11 @@ import {
   project,
   task,
   taskComment,
-  taskTimeSession,
   type User,
   type Project,
 } from "@/db/schema";
-import { eq, asc, desc, sql, inArray, or } from "drizzle-orm";
+import { eq, asc, desc, inArray, or } from "drizzle-orm";
+import { TaskSessionService } from "./task-session-service";
 import type {
   TaskUser,
   TaskWithDetails,
@@ -99,20 +98,7 @@ export class TaskWorkspaceService {
 
     // 3. Fetch session stats only for the scoped tasks
     const taskIds = rawTasks.map((t) => t.id);
-    const rawSessionStats =
-      taskIds.length > 0
-        ? await db
-            .select({
-              taskId: taskTimeSession.taskId,
-              totalSpentSeconds: sql<number>`COALESCE(SUM(CASE WHEN ${taskTimeSession.endedAt} IS NOT NULL THEN ${taskTimeSession.durationSeconds} ELSE 0 END), 0)::int`,
-              activeSessionStartedAt: sql<
-                string | null
-              >`MAX(CASE WHEN ${taskTimeSession.endedAt} IS NULL THEN ${taskTimeSession.startedAt} AT TIME ZONE 'UTC' ELSE NULL END)`,
-            })
-            .from(taskTimeSession)
-            .where(inArray(taskTimeSession.taskId, taskIds))
-            .groupBy(taskTimeSession.taskId)
-        : [];
+    const taskStatsMap = await TaskSessionService.getSessionStats(taskIds);
 
     // 4. Fetch only users who are members/owners of these teams or creators/assignees of these tasks
     const relevantUserIds = Array.from(
@@ -137,21 +123,6 @@ export class TaskWorkspaceService {
     const users = allUsersRaw.map(toTaskUser);
     const userMap = new Map<string, TaskUser>(users.map((u) => [u.id, u]));
     const projectMap = new Map<string, Project>(projects.map((p) => [p.id, p]));
-
-    const taskStatsMap = new Map<
-      string,
-      { totalSpentSeconds: number; activeSessionStartedAt: string | null }
-    >(
-      rawSessionStats.map((s) => [
-        s.taskId,
-        {
-          totalSpentSeconds: Number(s.totalSpentSeconds) || 0,
-          activeSessionStartedAt: parseDbTimestampToIso(
-            s.activeSessionStartedAt,
-          ),
-        },
-      ]),
-    );
 
     const tasks: TaskWithDetails[] = rawTasks.map((t) => {
       const stats = taskStatsMap.get(t.id);

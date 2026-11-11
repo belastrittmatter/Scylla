@@ -1,10 +1,45 @@
 import { db } from "@/db";
 import { taskTimeSession, type TaskTimeSession } from "@/db/schema";
-import { eq, and, desc, isNull } from "drizzle-orm";
+import { eq, and, desc, isNull, inArray, sql } from "drizzle-orm";
+import { parseDbTimestampToIso } from "@/lib/timestamps";
+import type { TaskSessionStats } from "./task-types";
 
 export const MIN_TASK_SESSION_DURATION_SECONDS = 60;
 
 export class TaskSessionService {
+  /**
+   * Aggregated time-tracking stats per task: total seconds of closed sessions
+   * and the start of the open session (UTC ISO), if any. Tasks without
+   * sessions are absent from the map.
+   */
+  public static async getSessionStats(
+    taskIds: string[],
+  ): Promise<Map<string, TaskSessionStats>> {
+    if (taskIds.length === 0) return new Map();
+    const rows = await db
+      .select({
+        taskId: taskTimeSession.taskId,
+        totalSpentSeconds: sql<number>`COALESCE(SUM(CASE WHEN ${taskTimeSession.endedAt} IS NOT NULL THEN ${taskTimeSession.durationSeconds} ELSE 0 END), 0)::int`,
+        activeSessionStartedAt: sql<
+          string | null
+        >`MAX(CASE WHEN ${taskTimeSession.endedAt} IS NULL THEN ${taskTimeSession.startedAt} AT TIME ZONE 'UTC' ELSE NULL END)`,
+      })
+      .from(taskTimeSession)
+      .where(inArray(taskTimeSession.taskId, taskIds))
+      .groupBy(taskTimeSession.taskId);
+    return new Map(
+      rows.map((s) => [
+        s.taskId,
+        {
+          totalSpentSeconds: Number(s.totalSpentSeconds) || 0,
+          activeSessionStartedAt: parseDbTimestampToIso(
+            s.activeSessionStartedAt,
+          ),
+        },
+      ]),
+    );
+  }
+
   public static async startTaskSession(
     taskId: string,
     userId?: string | null,

@@ -96,3 +96,8 @@ export type {
   WorkspaceData,
   WorkspaceTeamMember,
 } from "./workspace-types";
+
+export interface TaskSessionStats {
+  totalSpentSeconds: number;
+  activeSessionStartedAt: string | null;
+}
