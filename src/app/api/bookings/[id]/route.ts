@@ -1,5 +1,8 @@
 import { BookingService } from "@/services/booking";
-import { ReschedulePayloadSchema } from "@/actions/schemas";
+import {
+  CancellationReasonSchema,
+  ReschedulePayloadSchema,
+} from "@/actions/schemas";
 import { resolveUserId } from "@/services/api-utils";
 
 interface RouteParams {
@@ -107,11 +110,25 @@ export async function DELETE(req: Request, context: RouteParams) {
 
     const url = new URL(req.url);
     const allSeries = url.searchParams.get("allSeries") === "true";
+    const body: unknown = await req.json().catch(() => undefined);
+    const parsedReason = CancellationReasonSchema.safeParse(
+      body && typeof body === "object" && "reason" in body
+        ? body.reason
+        : url.searchParams.get("reason") || undefined,
+    );
+    if (!parsedReason.success) {
+      return Response.json(
+        { error: "Invalid cancellation reason" },
+        { status: 400 },
+      );
+    }
+    const reason = parsedReason.data;
 
     if (allSeries) {
       const cancelled = await BookingService.cancelSeriesByBooking({
         bookingId: id,
         callerId,
+        reason,
       });
       if (cancelled.length === 0) {
         return Response.json(
@@ -125,7 +142,7 @@ export async function DELETE(req: Request, context: RouteParams) {
       );
     }
 
-    const cancelled = await BookingService.cancel(id);
+    const cancelled = await BookingService.cancel(id, reason);
     return Response.json(cancelled, { status: 200 });
   } catch (err) {
     const message =

@@ -165,13 +165,14 @@ export class SchedulerService {
   public static async createEventType(
     input: CreateEventTypeInput,
   ): Promise<EventType> {
-    const baseSlug = (input.slug || input.name || "meeting")
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
+    const baseSlug =
+      (input.slug || input.name || "meeting")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "meeting";
 
-    let finalSlug = baseSlug || "meeting";
+    let finalSlug = baseSlug;
     let counter = 1;
     while (true) {
       const existing = await this.getEventTypeBySlug(finalSlug);
@@ -294,8 +295,9 @@ export class SchedulerService {
               userId: dbUser.id,
               schedule: {
                 email: resolvedEmail,
-                // Working hours are in the attendee's own zone, never the caller's.
-                timeZone: scheds[0].timeZone,
+                // An explicit caller zone wins, then the saved schedule zone.
+                timeZone:
+                  params.timeZone || scheds[0].timeZone || "Asia/Ho_Chi_Minh",
                 workingHours: scheds[0].workingHours || DEFAULT_WORKING_HOURS,
               },
             };

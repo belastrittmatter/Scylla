@@ -86,6 +86,13 @@ export const CreateBookingPayloadSchema = z
     },
   );
 
+export const CancellationReasonSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .optional();
+
 export const ReschedulePayloadSchema = z
   .object({
     startTime: z.union([z.string(), z.date()]).optional(),

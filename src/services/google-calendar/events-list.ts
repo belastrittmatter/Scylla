@@ -105,7 +105,7 @@ export async function listEvents(
       const endIso = endObj?.dateTime
         ? new Date(endObj.dateTime).toISOString()
         : endObj?.date
-          ? new Date(`${endObj.date}T23:59:59Z`).toISOString()
+          ? new Date(`${endObj.date}T00:00:00Z`).toISOString() // end.date is exclusive
           : "";
 
       const attendeesRaw = (item.attendees || []) as Array<

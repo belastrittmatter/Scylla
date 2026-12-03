@@ -24,7 +24,7 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 1. User data is read with that user's own token, never server credentials. Callers must pass an `accountRecord`/token: `getAccessToken(undefined)` still falls back to env credentials. `src/mcp/context.ts` returns `null` instead of a server token (mock mode excepted).
 2. Mock isolation: `isMockMode()` is true with `CALENDAR_MOCK_MODE=true` or `NODE_ENV/BUN_ENV=test` unless `CALENDAR_FORCE_LIVE=true`. A non-native `globalThis.fetch` (the test router) takes precedence over the built-in mock.
 3. Events created by this process are tracked (`CalendarEventTracker`) for test teardown; `deleteEvent` untracks.
-4. The directory cache is keyed per account (`user:`/`account:`/`token:` hash, else `anonymous`) to prevent cross-tenant leaks.
+4. The directory and rooms caches are keyed per account (`user:`/`account:`/`token:` hash, else `anonymous`) to prevent cross-tenant leaks.
 5. `GET /api/calendar` requires a session. `?userId=<other>` is allowed only for teammates and changes only working hours/zone; events come from the caller's Google account and the caller's bookings.
 6. Reconciler: runs only when the primary `listEvents` succeeded; considers non-cancelled bookings organized by the account owner with a Google event id; cancels when Google reports `status: cancelled`, or when the booking lies entirely inside `[timeMin, timeMax]` and its id is absent from the active Google ids.
 7. Merge: a DB booking matching a Google event (same id, gcal id, <=60s start/end with similar title, or equal meeting URL) replaces it under the DB booking id, so edits go through `/api/bookings/[id]`.
@@ -46,10 +46,9 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 - Known issue (unfixed): `listEvents` does not paginate and `/api/calendar` requests `maxResults: 100` with `showDeleted: true`. With >100 events in the window the reconciler can mark live bookings cancelled. Same truncation in `get_my_agenda`.
 - Known issue (unfixed): `GET /api/calendar?attendeeEmails=` has no teammate restriction (unlike `/api/calendar/busy`); Google ACLs are the only guard.
 - Known issue (unfixed): `/api/calendar` loads every user and all rooms from the DB to build name/avatar maps (cross-tenant in-memory read).
-- Known issue (unfixed): process-global caches: `hasAdminApiPermission` (one 403 disables admin lookups for all users until restart; `clearCache()` does not reset it) and `cachedRooms` (180s TTL, not per account).
-- Known issue (unfixed): `updateEvent` fakes success on 403/429 (see `booking.md`).
+- Known issue (unfixed): `hasAdminApiPermission` is process-global (one 403 disables admin lookups for all users until restart; `clearCache()` does not reset it). Rooms (`listResourceRooms`, paginated) and directory users are cached per account for 180s.
 - The reconciler runs only as a side effect of `GET /api/calendar`: no webhook, no background job, no DB -> Google direction.
-- All-day events get an extra day (Google's exclusive end date mapped to `T23:59:59Z`); start uses UTC.
+- All-day events map Google's exclusive `end.date` to `T00:00:00Z` of that date; start and end use UTC, not the calendar zone.
 - Two unrelated functions are named `normalizeAttendees` (`google-calendar/event-helpers.ts` vs `booking-token-helper.ts`).
 - Default ranges use server-local time; display assumes `Asia/Ho_Chi_Minh`.
 - The mock event store is module-global; call `resetMockEvents()` and `GoogleCalendarService.clearCache()` in tests. Mock free/busy is always empty.

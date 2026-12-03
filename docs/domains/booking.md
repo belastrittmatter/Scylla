@@ -29,7 +29,7 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 4. A series is identified only by the server-owned marker `<!--series:<id>-->` appended to `booking.description`. `sanitizeBookingDescription` strips user-supplied markers (bounded passes, throws if one survives).
 5. Google first, then DB, with compensation: if the insert fails after the Google event was created, the event is deleted with the organizer's token. `createBooking` accepts an `executor` (transaction); meeting-invite relies on it.
 6. Unknown booking ids never reach Google (`cancel` throws "not found" first). Alias ids (`gcal-`, `attendee-<x>-`, `busy-<x>-`, raw gcal id) resolve to the stored row; mutations use `existing.id`.
-7. Slot finding: all attendees must be registered teammates (checked by route, action and MCP tools, not by `findSlots`); Google free/busy uses only the caller's own account; working hours use each attendee's own `schedule.timeZone`; 15-minute grid aligned to epoch.
+7. Slot finding: all attendees must be registered teammates (checked by route, action and MCP tools, not by `findSlots`); Google free/busy uses only the caller's own account; working hours use the caller's explicit `timeZone` when given, else each attendee's saved `schedule.timeZone`, else `Asia/Ho_Chi_Minh` (public invite slots pass no `timeZone`, so the guest's zone never shifts the hosts' hours); 15-minute grid aligned to epoch.
 8. Room sync is admin-only (`user.role === "admin"`). Created event types are bound to the caller.
 
 ## Authorization model
@@ -50,7 +50,8 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 - Known issue (unfixed): MCP `book_meeting` bypasses `BookingService.createBooking` (direct `GoogleCalendarService.createEvent` + `recordExternalBooking` in `src/services/booking/booking-record-service.ts`): no room active/capacity check, no series support, no Google rollback on DB failure.
 - Known issue (unfixed): public `GET /api/event-types/[slug]` exposes the host's email and fabricates a fallback host ("Alex Rivera", `alex.rivera@example.com`) when the host user is missing.
 - Known issue (unfixed): `list_event_types` returns all users' event types when `ctx.userId` is undefined (agent-only session).
-- Known issue (unfixed): `GoogleCalendarService.updateEvent` fakes success on 403/429 (always in test), so DB and Google drift silently after reschedule. `cancel`/`cancelSeries` also swallow Google delete failures.
+- `GoogleCalendarService.updateEvent` throws on any non-OK response, so a failed Google update aborts the reschedule before the DB write. A `roomEmail` without `attendees` reads the event's attendees and swaps only the room. Known issue (unfixed): `cancel`/`cancelSeries` swallow Google delete failures.
+- `DELETE /api/bookings/[id]` takes an optional cancellation `reason` (JSON body or `?reason=`, trimmed, 1-500 chars, else 400) and stores it in `cancellationReason`, also with `allSeries=true`.
 - Organizer without a Google account: `getOrganizerToken` returns undefined and `GoogleCalendarService.getAccessToken(undefined)` falls back to server env credentials (event lands on the server account's calendar).
 - Recurring series are expanded client-side as N independent bookings sharing a `seriesId`; no server entity, no transaction. The client's `?singleOnly=true` is ignored by the route.
 - `booking.userId` is never set, so the owner branch of `canModify` is effectively test-only.
