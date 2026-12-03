@@ -8,19 +8,16 @@ Team-scoped work items with status, priority, assignee, optional start date (nev
 
 ## Entry points
 
-- Services in `src/services/task/`: `task-service.ts` (`TaskService`: `createTask`, `updateTask`, `deleteTask`, `getWriteAccess`, `assertWriteAccess`, `TaskAccessError`), `task-permissions.ts` (`canMutateTasks`), `task-query-service.ts`, `task-session-service.ts` (time sessions), `task-workspace-service.ts` (`getWorkspaceData`, comments), `task-types.ts`, `workspace-types.ts`.
-- REST: `src/app/api/tasks/route.ts`, `tasks/[id]/route.ts`.
-- Server Actions: `src/actions/task-actions.ts` (`getWorkspaceDataAction`, `updateTaskStatusAction`, `updateTaskAction`, `createTaskAction`, `getTaskCommentsAction`, `createTaskCommentAction`; also `createProjectAction`, which belongs to the project domain). Zod payloads: `src/actions/schemas.ts`.
-- MCP: `src/mcp/tools/task-tools.ts` (`list_tasks`, `create_task`, `update_task`, `get_task_board`, `get_active_tasks`, `get_task_timeline`, resource `ui://tasks/kanban-board`); `task-crud-tools.ts` (`get_task`, `delete_task`, `add_task_comment`, `list_task_comments`).
-- UI: `src/app/(auth)/tasks/[[...slug]]/page.tsx` -> `src/components/tasks/task-dashboard.tsx`; `task-selectors.ts` (`makeCanEditTask` mirrors the server rule); MCP UI `src/components/mcp-ui/task-board-app.tsx`.
+- `src/services/task/task-service.ts` (`TaskService`; write rule in `task-permissions.ts`).
+- MCP: `src/mcp/tools/task-tools.ts`, `task-crud-tools.ts`. UI: `src/components/tasks/task-dashboard.tsx`.
+- Tests to start from: `tests/services/task.test.ts`, `tests/api/tasks.test.ts`, `tests/security/issue-99-team-task-mcp.test.ts`.
 
 ## Data
 
-| Table               | Notes                                                                                                                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `task`              | `status`/`priority` text (zod-enforced, no DB enum); `projectId` nullable CASCADE; `teamId` CASCADE; `creatorId` notNull CASCADE; `assigneeId` SET NULL; `estimatedMinutes` default 60 |
-| `task_comment`      | cascades on task and user                                                                                                                                                              |
-| `task_time_session` | partial unique index `task_time_session_active_task_idx` on `taskId WHERE ended_at IS NULL`; `userId` SET NULL                                                                         |
+Schema: `src/db/schema.ts` (`task`, `task_comment`, `task_time_session`). Not obvious from it:
+
+- `status`/`priority` are plain text validated by zod (no DB enum).
+- `task_time_session` has a partial unique index on `taskId WHERE ended_at IS NULL` (one active session per task).
 
 ## Invariants
 
@@ -53,14 +50,6 @@ Team-scoped work items with status, priority, assignee, optional start date (nev
 - `TaskUser.role` is the user's GLOBAL role; team roles come from `WorkspaceData.teamMembers` (with a synthetic owner row).
 - Reverse layering debt: `task-workspace-service.ts` and `task-tools.ts` import timestamp helpers from `@/components/tasks/task-utils`; `task-selectors.ts` imports `canMutateTasks` from `@/services/task/task-permissions` at runtime; `task-tools.ts` imports `@/db`.
 - REST `GET /api/tasks` casts `status`/`priority` filters without validating.
-
-## Covering tests
-
-- `tests/services/task.test.ts`, `tests/services/task-permissions.test.ts`, `tests/services/task-workspace-service.test.ts`, `tests/db/team-project-task.test.ts`
-- `tests/api/tasks.test.ts`, `tests/api/task-delete-permissions.test.ts`, `tests/api/mcp-task-crud.test.ts`, `tests/api/mcp-tools.test.ts`
-- `tests/actions/task-actions.test.ts`, `tests/actions/anonymous-actions.test.ts`
-- `tests/security/issue-99-team-task-mcp.test.ts`
-- `tests/utils/task-selectors.test.ts`, `tests/utils/task-routing.test.ts`, `tests/utils/task-utils.test.ts`, `tests/utils/task-move.test.ts`, `tests/utils/task-timeline.test.ts`, `tests/utils/mcp-task-mapping.test.ts`
 
 ## Related ADRs
 

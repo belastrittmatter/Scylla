@@ -8,20 +8,16 @@ Wraps every Google Calendar, Admin Directory and People API call (tokens, refres
 
 ## Entry points
 
-- `src/services/google-calendar.ts`: `GoogleCalendarService` (static class): `createEvent`, `updateEvent`, `deleteEvent`, `listEvents`, `getFreeBusy`, `listResourceRooms`, `searchDirectoryUsers`, `resolveAttendeeInfo`, `refreshAccountToken`, `getAccessToken`, `isMockMode`, `clearCache`. Phase D splits it into `src/services/google-calendar/`; the facade keeps the import path.
-- REST: `src/app/api/calendar/route.ts` (unified view + reconciler), `src/app/api/calendar/busy/route.ts` -> `busy-query-handler.ts` (`handleBusyQuery`).
-- Utils: `src/utils/calendar-sync-reconciler.ts` (`reconcileDeletedGoogleEvents`), `calendar-event-tracker.ts`, `mock-google-calendar.ts`.
-- MCP: `get_my_agenda` in `src/mcp/tools/agenda-tools.ts`; token resolution `getAccessToken` in `src/mcp/context.ts`.
-- UI: `src/app/(auth)/calendar/page.tsx` -> `src/components/calendar/calendar-dashboard.tsx`. `src/components/reui/event-calendar/` is vendored (excluded from drift checks).
-- Script: `scripts/cleanup-test-calendar.ts` (`bun run test:cleanup-calendar`).
+- `src/services/google-calendar.ts` (`GoogleCalendarService`, static facade over every Google API call).
+- `src/app/api/calendar/route.ts` (unified view + reconciler) and `src/utils/calendar-sync-reconciler.ts`.
+- `src/components/reui/event-calendar/` is vendored. Tests to start from: `tests/services/google-calendar.test.ts`, `tests/services/calendar-sync-reconciler.test.ts`.
 
 ## Data
 
 No calendar-specific tables. Google is the source of truth for events; the DB is the source of truth for bookings.
 
-- `account` (`providerId = "google"`): `accessToken`, `refreshToken`, `accessTokenExpiresAt`; `refreshAccountToken` writes refreshed values back.
-- `booking`: read for the merge; the reconciler sets `status='cancelled'`, `cancellationReason='Deleted on Google Calendar'`.
-- `schedule` (working hours/zone via `SchedulerService.getUserSchedule`), `meeting_room`, `user`, `project`, `team` (badges).
+- `account` (`providerId = "google"`) holds the tokens; `refreshAccountToken` writes refreshed values back.
+- The reconciler sets `booking.status='cancelled'`, `cancellationReason='Deleted on Google Calendar'`.
 
 ## Invariants
 
@@ -58,15 +54,6 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 - Default ranges use server-local time; display assumes `Asia/Ho_Chi_Minh`.
 - The mock event store is module-global; call `resetMockEvents()` and `GoogleCalendarService.clearCache()` in tests. Mock free/busy is always empty.
 - Sign-in requests the Google scopes `calendar.events`, `calendar.readonly` and the Admin Directory rooms scope (`src/lib/auth.ts`).
-
-## Covering tests
-
-- `tests/services/google-calendar.test.ts`, `tests/services/calendar-isolation.test.ts`, `tests/services/calendar-sync-reconciler.test.ts`, `tests/services/user-search.test.ts`
-- `tests/security/issue-96-proxy-routes.test.ts` ("busy query", "rooms and calendar")
-- `tests/api/routes.test.ts`, `tests/api/mcp-tools.test.ts` ("get_my_agenda"), `tests/api/proxy.test.ts`
-- `tests/client/api-client.test.ts`, `tests/client/calendar-settings.test.ts`, `tests/ui/calendar-toolbar-lib.test.ts`
-- `tests/lib/auth-config.test.ts` (Google account linking)
-- Helper: `tests/test-utils/mock-fetch-router.ts`
 
 ## Related ADRs
 

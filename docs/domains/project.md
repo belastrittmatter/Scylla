@@ -8,19 +8,16 @@ Named, coloured, status-tracked groupings of tasks inside one team. Bookings can
 
 ## Entry points
 
-- Service: `src/services/project/project-service.ts` (`ProjectService`: `createProject`, `getProjectById`, `getProjectBySlug`, `listProjectsByTeam`, `listProjectsByTeams`, `updateProject`, `deleteProject`). Types: `project-types.ts` (status `planning|active|paused|completed|archived`, hex color regex).
-- REST: `src/app/api/projects/route.ts` (GET list, POST), `projects/[id]/route.ts` (GET, PATCH, DELETE).
-- Server Action: `createProjectAction` in `src/actions/task-actions.ts`.
-- MCP: `get_project`, `update_project`, `delete_project` (`project-crud-tools.ts`); `list_projects`, `create_project` live in `task-tools.ts`. Resolution helper `resolveProject(idOrSlug, userId?, teamId?)` in `src/mcp/tools/auth-helpers.ts` (id, then slug-in-team, then slug across the caller's teams).
-- UI: `src/components/projects/` (`team-projects-tab.tsx` etc.), `src/hooks/use-projects.ts`. Pages under `src/app/(auth)/projects/` and `teams/[slug]/projects/` only redirect.
+- `src/services/project/project-service.ts` (`ProjectService`, no authorization inside).
+- `resolveProject` in `src/mcp/tools/auth-helpers.ts` (id, then slug-in-team, then slug across the caller's teams).
+- Tests to start from: `tests/services/project.test.ts`, `tests/api/projects.test.ts`.
 
 ## Data
 
-| Table / column      | Notes                                                                                                           |
-| ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `project`           | `teamId` CASCADE; `status` text default `active`; unique `(teamId, slug)` (slugs unique per team, not globally) |
-| `task.projectId`    | CASCADE: deleting a project deletes its tasks                                                                   |
-| `booking.projectId` | SET NULL: bookings are only unlinked                                                                            |
+Schema: `src/db/schema.ts` (`project`). Not obvious from it:
+
+- Slugs are unique per team, not globally.
+- `task.projectId` CASCADEs (deleting a project deletes its tasks); `booking.projectId` is SET NULL.
 
 ## Invariants
 
@@ -47,14 +44,6 @@ Named, coloured, status-tracked groupings of tasks inside one team. Bookings can
 - Project slugs are not checked against the UUID shape (team slugs are). `updateProject` can change a slug that UI URLs depend on.
 - `get_task_board`'s `projectId` is looked up by id only; `GET /api/projects?slug=` requires `teamId`. REST `?status=` is validated against the enum (400 on invalid).
 - `ProjectService.listProjects` is unscoped and has no callers.
-
-## Covering tests
-
-- `tests/services/project.test.ts`, `tests/db/team-project-task.test.ts`
-- `tests/api/projects.test.ts`, `tests/api/mcp-project-crud.test.ts`, `tests/api/mcp-tools.test.ts`
-- `tests/security/issue-99-mcp-roles.test.ts`
-- `tests/actions/task-actions.test.ts`
-- `tests/ui/team-project-ui.test.ts`, `tests/ui/teams-routes.test.ts`
 
 ## Related ADRs
 
