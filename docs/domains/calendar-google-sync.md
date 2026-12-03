@@ -26,7 +26,7 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 3. Events created by this process are tracked (`CalendarEventTracker`) for test teardown; `deleteEvent` untracks.
 4. The directory and rooms caches are keyed per account (`user:`/`account:`/`token:` hash, else `anonymous`) to prevent cross-tenant leaks.
 5. `GET /api/calendar` requires a session. `?userId=<other>` is allowed only for teammates and changes only working hours/zone; events come from the caller's Google account and the caller's bookings.
-6. Reconciler: runs only when the primary `listEvents` succeeded; considers non-cancelled bookings organized by the account owner with a Google event id; cancels when Google reports `status: cancelled`, or when the booking lies entirely inside `[timeMin, timeMax]` and its id is absent from the active Google ids.
+6. Reconciler: runs only when the primary `listEvents` succeeded (`listEvents` throws on a missing token, non-OK response or network error and follows `nextPageToken`, so a failed or partial fetch never looks like "no events"); every non-cancelled primary event id counts as active for the reconciler even when a display filter (working location, transparent all-day) hides it, while display dedup only uses shown events; considers non-cancelled bookings organized by the account owner with a Google event id; cancels when Google reports `status: cancelled`, or when the booking lies entirely inside `[timeMin, timeMax]` and its id is absent from the active Google ids.
 7. Merge: a DB booking matching a Google event (same id, gcal id, <=60s start/end with similar title, or equal meeting URL) replaces it under the DB booking id, so edits go through `/api/bookings/[id]`.
 8. Event id namespaces in the view: `gcal-<googleId>`, `attendee-<email>-<googleId>`, `busy-<email>-<startIso>`, bare UUID (booking). `booking-query-service.ts` and the reconciler depend on these prefixes.
 9. Busy query limits: range <= 62 days, <= 50 entries per list, user ids filtered to teammates, explicit emails only for teammates or exact `@resource.calendar.google.com`, Google intervals >= 24h dropped.
@@ -43,7 +43,6 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 
 ## Gotchas
 
-- Known issue (unfixed): `listEvents` does not paginate and `/api/calendar` requests `maxResults: 100` with `showDeleted: true`. With >100 events in the window the reconciler can mark live bookings cancelled. Same truncation in `get_my_agenda`.
 - Known issue (unfixed): `GET /api/calendar?attendeeEmails=` has no teammate restriction (unlike `/api/calendar/busy`); Google ACLs are the only guard.
 - Known issue (unfixed): `/api/calendar` loads every user and all rooms from the DB to build name/avatar maps (cross-tenant in-memory read).
 - Known issue (unfixed): `hasAdminApiPermission` is process-global (one 403 disables admin lookups for all users until restart; `clearCache()` does not reset it). Rooms (`listResourceRooms`, paginated, throws on a repeated page token or after 50 pages) and directory users are cached per account for 180s; expired entries are evicted on read.

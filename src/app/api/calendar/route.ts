@@ -166,6 +166,7 @@ export async function GET(req: Request) {
 
     const unifiedEvents: UnifiedCalendarEvent[] = [];
     const seenEventIds = new Set<string>();
+    const primaryActiveIds = new Set<string>(); // reconciler input, recorded before display filters
     const gcalCancelledIds = new Set<string>();
     let gcalFetchSucceeded = false;
 
@@ -273,15 +274,14 @@ export async function GET(req: Request) {
             continue;
           }
 
+          primaryActiveIds.add(ge.id);
           if (!ge.start?.dateTime || !ge.end?.dateTime) continue;
 
           // Filter out working location status events and transparent all-day events
           if (isOfficeOrWorkingLocation(ge.summary, ge.eventType)) continue;
           if (ge.transparency === "transparent" && ge.isAllDay) continue;
-
           seenEventIds.add(ge.id);
           seenEventIds.add(`gcal-${ge.id}`);
-
           unifiedEvents.push({
             id: `gcal-${ge.id}`,
             title: ge.summary || "Scheduled Event",
@@ -550,7 +550,7 @@ export async function GET(req: Request) {
           );
           newlyCancelledBookingIds = await reconcileDeletedGoogleEvents({
             bookings: eligibleBookings,
-            activeGcalIds: seenEventIds,
+            activeGcalIds: new Set([...seenEventIds, ...primaryActiveIds]),
             cancelledGcalIds: gcalCancelledIds,
             timeMinIso: timeMin,
             timeMaxIso: timeMax,

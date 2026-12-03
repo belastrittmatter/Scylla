@@ -42,7 +42,8 @@ export async function reconcileDeletedGoogleEvents(params: {
   for (const b of bookings) {
     if (b.status === "cancelled") continue;
 
-    const gcalId = b.gcalEventId || b.googleEventId;
+    // Rows may store the view's "gcal-" prefixed id; compare raw Google ids.
+    const gcalId = (b.gcalEventId || b.googleEventId)?.replace(/^gcal-/, "");
     if (!gcalId) continue;
 
     // 1. Explicit cancellation reported by Google Calendar
