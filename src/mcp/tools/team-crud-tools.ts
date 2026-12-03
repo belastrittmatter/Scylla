@@ -12,7 +12,9 @@ import {
   resolveTeamAndVerifyAccess,
   formatToolSuccess,
   formatToolError,
+  verifyScope,
 } from "./auth-helpers";
+import { listTeamsSchema } from "../schemas";
 
 export function registerTeamCrudTools(server: McpServer, ctx: McpToolContext) {
   server.registerTool(
@@ -135,6 +137,45 @@ export function registerTeamCrudTools(server: McpServer, ctx: McpToolContext) {
       } catch (err) {
         return formatToolError(err);
       }
+    },
+  );
+
+  // list_teams
+  server.registerTool(
+    "list_teams",
+    {
+      description: "List teams accessible to the current authenticated user.",
+      inputSchema: listTeamsSchema,
+    },
+    async () => {
+      const scopeErr = verifyScope(ctx, "teams.readonly");
+      if (scopeErr) return scopeErr;
+
+      const currentUser = await ctx.getCurrentUser();
+      const teams = await TeamService.listUserTeams(currentUser.id);
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                teams: teams.map((t) => ({
+                  id: t.id,
+                  name: t.name,
+                  slug: t.slug,
+                  description: t.description,
+                  ownerId: t.ownerId,
+                  createdAt: t.createdAt,
+                })),
+                count: teams.length,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
     },
   );
 }

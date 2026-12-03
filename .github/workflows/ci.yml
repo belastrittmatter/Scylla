@@ -20,6 +20,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      all_files: ${{ steps.filter.outputs.all_files }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,12 +29,39 @@ jobs:
         uses: dorny/paths-filter@v3
         id: filter
         with:
+          list-files: json
           filters: |
+            all:
+              - '**'
             code:
               - '**'
               - '!**/*.md'
               - '!.github/ISSUE_TEMPLATE/**'
               - '!docs/**'
+
+  doc-drift:
+    name: Doc Drift (warning only)
+    timeout-minutes: 5
+    needs: [changes]
+    if: github.event_name == 'pull_request'
+    # Warning-only: never blocks the PR and is deliberately not in the `ci` gate's needs.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Warn when domain code changed without its docs/domains page
+        run: bun run scripts/doc-drift.ts
+        env:
+          CHANGED_FILES: ${{ needs.changes.outputs.all_files }}
 
   quality:
     name: Quality (${{ matrix.task }})

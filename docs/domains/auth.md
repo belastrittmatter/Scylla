@@ -1,6 +1,6 @@
 # Auth
 
-Code paths: `src/lib/auth.ts` `src/lib/auth-client.ts` `src/lib/auth/**` `src/lib/validations/user.ts` `src/proxy.ts` `src/app/api/auth/**` `src/app/.well-known/**` `src/app/auth/**` `src/app/sign-in/**` `src/app/(auth)/layout.tsx` `src/app/(auth)/account/**` `src/actions/auth-helper.ts` `src/services/api-utils.ts` `src/components/auth/**` `src/components/auth-provider.tsx` `src/components/settings/account-settings-view.tsx` `src/components/settings/connected-accounts-card.tsx` `next.config.ts` `src/db/schema.ts`
+Code paths: `src/lib/auth.ts` `src/proxy.ts` `src/app/api/auth/**` `src/actions/auth-helper.ts` `src/services/api-utils.ts` `src/db/schema/auth.ts`
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Human sign-in (Google only, better-auth), sessions, account linking and deletion
 
 ## Data
 
-Schema: `src/db/schema.ts` (`user`, `session`, `account`, `verification`). OAuth and agent tables: see `agent-mcp.md`. Not obvious from it: `account` holds the Google `accessToken`/`refreshToken`; `user.role` is global, not a team role; there is no 2FA table.
+Schema: `src/db/schema/auth.ts` (`user`, `session`, `account`, `verification`). OAuth and agent tables: see `agent-mcp.md`. Not obvious from it: `account` holds the Google `accessToken`/`refreshToken`; `user.role` is global, not a team role; there is no 2FA table.
 
 ## Invariants
 
@@ -42,7 +42,7 @@ Schema: `src/db/schema.ts` (`user`, `session`, `account`, `verification`). OAuth
 - 2FA is NOT active: the vendored UI has client-side 2FA scaffolding (`src/lib/auth/two-factor-methods.ts`, `use-sign-in-continuation.ts`) but the server has no `twoFactor()` plugin and sign-in is Google-only. Do not assume it exists; likewise no `apiKey`/`passkey` plugin.
 - Two auth UI libraries coexist: `@daveyplate/better-auth-ui` (settings, `SessionsCard`) and a vendored shadcn copy in `src/components/auth/*`; sign-up, reset/forgot password and verify-email components there are unreachable.
 - `auth-client.ts` must keep default fetch plugins; the consent page uses its own client with them disabled (see `agent-mcp.md`).
-- `@better-auth/cli` is patched (`patches/`); `bun run db:auth-generate` writes into `src/db/schema.ts` and would clobber the hand-maintained schema. No `drizzle/` migrations directory exists; use `bun run db:push`.
+- `@better-auth/cli` is patched (`patches/`). `bun run db:auth-generate` writes to the gitignored `.better-auth/schema.generated.ts`, never into the schema: merge any needed changes into `src/db/schema/auth*.ts` by hand. The committed auth tables are "generated + hand edits" (`user.timezone`/`user.role`, vestigial `apikey`, no agent* relations), so never copy the generated file wholesale. The CLI currently crashes with `ERR_PACKAGE_PATH_NOT_EXPORTED: './utils'` (`@better-auth/core/utils`); the patch needs one more hunk mapping it to `@better-auth/core/utils/string` (follow-up). No `drizzle/` migrations directory exists; use `bun run db:push`.
 - Plugin block in `src/lib/auth.ts`: `jwt()`, `bearer()`, `mcp(...)`, `cimd(...)`, `agentAuth(...)`; `@better-auth/*` versions are pinned.
 - `BETTER_AUTH_URL` vs `NEXT_PUBLIC_APP_URL` mismatch breaks MCP audience (see `agent-mcp.md`).
 

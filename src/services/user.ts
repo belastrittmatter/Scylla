@@ -231,4 +231,18 @@ export class UserService {
       .limit(1);
     return records[0] || null;
   }
+
+  /**
+   * Name/email for each known id; unknown ids are absent from the map.
+   */
+  public static async getUserSummaries(
+    ids: string[],
+  ): Promise<Map<string, { name: string | null; email: string | null }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await db
+      .select({ id: user.id, name: user.name, email: user.email })
+      .from(user)
+      .where(inArray(user.id, ids));
+    return new Map(rows.map((u) => [u.id, { name: u.name, email: u.email }]));
+  }
 }

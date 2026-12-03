@@ -1,6 +1,6 @@
 # Meeting invite
 
-Code paths: `src/services/meeting-invite.ts` `src/services/meeting-invite/**` `src/lib/validations/meeting-invite.ts` `src/app/api/meeting-invites/**` `src/app/book/**` `src/components/booking/**` `src/mcp/tools/invite-tools.ts`
+Code paths: `src/services/meeting-invite.ts` `src/services/meeting-invite/**` `src/app/api/meeting-invites/**` `src/mcp/tools/invite-tools.ts` `src/db/schema/meeting-invite.ts`
 
 ## Purpose
 
@@ -14,7 +14,7 @@ A signed-in organizer creates a reusable public link (`/book/<slug>`) for a fixe
 
 ## Data
 
-Schema: `src/db/schema.ts` (`meeting_invite`). Not obvious from it:
+Schema: `src/db/schema/meeting-invite.ts`. Not obvious from it:
 
 - `memberEmails` and `allowedEmails` are stored lower-cased.
 - `bookingId` is legacy and no longer written (links are reusable); bookings go to `booking` via `BookingService.createBooking(..., tx)`.

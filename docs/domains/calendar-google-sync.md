@@ -1,6 +1,6 @@
 # Calendar and Google sync
 
-Code paths: `src/services/google-calendar.ts` `src/services/google-calendar/**` `src/app/api/calendar/**` `src/services/calendar/**` `src/services/google-account.ts` `src/utils/calendar-sync-reconciler.ts` `src/utils/calendar-event-tracker.ts` `src/utils/mock-google-calendar.ts` `src/utils/mock-google-calendar-data.ts` `src/utils/calendar-utils.ts` `src/app/(auth)/calendar/**` `src/components/calendar/**` `src/components/settings/settings-calendar-*.tsx` `src/hooks/use-calendar-settings.ts` `src/constants/calendar.ts` `src/mock-data/calendar-events.ts` `src/mcp/tools/agenda-tools.ts` `src/mcp/context.ts` `scripts/cleanup-test-calendar.ts`
+Code paths: `src/services/google-calendar.ts` `src/services/google-calendar/**` `src/services/calendar/**` `src/services/google-account.ts` `src/utils/calendar-sync-reconciler.ts` `src/app/api/calendar/**` `src/mcp/tools/agenda-tools.ts` `src/mcp/context.ts`
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Wraps every Google Calendar, Admin Directory and People API call (tokens, refres
 
 ## Entry points
 
-- `src/services/google-calendar.ts` (`GoogleCalendarService`, static facade over every Google API call).
+- `src/services/google-calendar.ts` (`GoogleCalendarService`, static facade over every Google API call; implementation in `src/services/google-calendar/`, one module per concern). Import from the facade, never the inner modules, so `spyOn(GoogleCalendarService, ...)` in tests keeps working.
 - `src/app/api/calendar/route.ts` (unified view + reconciler) and `src/utils/calendar-sync-reconciler.ts`.
 - `src/components/reui/event-calendar/` is vendored. Tests to start from: `tests/services/google-calendar.test.ts`, `tests/services/calendar-sync-reconciler.test.ts`.
 
@@ -50,7 +50,7 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 - Known issue (unfixed): `updateEvent` fakes success on 403/429 (see `booking.md`).
 - The reconciler runs only as a side effect of `GET /api/calendar`: no webhook, no background job, no DB -> Google direction.
 - All-day events get an extra day (Google's exclusive end date mapped to `T23:59:59Z`); start uses UTC.
-- Two unrelated functions are named `normalizeAttendees` (`google-calendar.ts` vs `booking-token-helper.ts`).
+- Two unrelated functions are named `normalizeAttendees` (`google-calendar/event-helpers.ts` vs `booking-token-helper.ts`).
 - Default ranges use server-local time; display assumes `Asia/Ho_Chi_Minh`.
 - The mock event store is module-global; call `resetMockEvents()` and `GoogleCalendarService.clearCache()` in tests. Mock free/busy is always empty.
 - Sign-in requests the Google scopes `calendar.events`, `calendar.readonly` and the Admin Directory rooms scope (`src/lib/auth.ts`).
