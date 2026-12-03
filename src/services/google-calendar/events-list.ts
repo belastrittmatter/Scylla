@@ -2,6 +2,7 @@ import { toIsoString } from "./event-helpers";
 import type { CalendarEventResult } from "./types";
 import { refreshAccountToken, getAccessToken } from "./tokens";
 import { fetchWithMock } from "./transport";
+import { validTimeZone, zonedMidnight } from "@/utils/zoned-midnight";
 
 /**
  * Lists events from Google Calendar.
@@ -24,6 +25,8 @@ export async function listEvents(
     showDeleted?: boolean;
   },
 ): Promise<CalendarEventResult[]> {
+  // All-day dates are local to the calendar; Google reports its zone on each page.
+  let calendarZone = "UTC";
   let token = options?.accountRecord
     ? await refreshAccountToken(options.accountRecord)
     : await getAccessToken(options?.accessToken);
@@ -53,12 +56,17 @@ export async function listEvents(
       url.searchParams.set("showDeleted", "true");
     }
 
-    return fetchWithMock(url.toString(), {
+    const res = await fetchWithMock(url.toString(), {
       headers: {
         Authorization: `Bearer ${authToken}`,
         Accept: "application/json",
       },
     });
+    if (res.ok) {
+      const page = (await res.clone().json()) as { timeZone?: unknown };
+      calendarZone = validTimeZone(page.timeZone);
+    }
+    return res;
   };
 
   try {
@@ -100,12 +108,12 @@ export async function listEvents(
       const startIso = startObj?.dateTime
         ? new Date(startObj.dateTime).toISOString()
         : startObj?.date
-          ? new Date(`${startObj.date}T00:00:00Z`).toISOString()
+          ? zonedMidnight(startObj.date, calendarZone).toISOString()
           : "";
       const endIso = endObj?.dateTime
         ? new Date(endObj.dateTime).toISOString()
         : endObj?.date
-          ? new Date(`${endObj.date}T00:00:00Z`).toISOString() // end.date is exclusive
+          ? zonedMidnight(endObj.date, calendarZone).toISOString() // end.date is exclusive
           : "";
 
       const attendeesRaw = (item.attendees || []) as Array<

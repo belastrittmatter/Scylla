@@ -114,7 +114,7 @@ export async function DELETE(req: Request, context: RouteParams) {
     const parsedReason = CancellationReasonSchema.safeParse(
       body && typeof body === "object" && "reason" in body
         ? body.reason
-        : url.searchParams.get("reason") || undefined,
+        : (url.searchParams.get("reason") ?? undefined),
     );
     if (!parsedReason.success) {
       return Response.json(

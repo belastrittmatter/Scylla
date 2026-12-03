@@ -36,6 +36,14 @@ describe("Issue #98 findSlots time zone precedence", () => {
     endDate: "2027-01-05",
     durationMinutes: 60,
   };
+  const ictHour = (iso: string) =>
+    Number(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        hour: "numeric",
+        hourCycle: "h23",
+      }).format(new Date(iso)),
+    );
   const firstAndLast = (slots: Array<{ start: string }>) => [
     slots[0]?.start,
     slots.at(-1)?.start,
@@ -102,14 +110,6 @@ describe("Issue #98 findSlots time zone precedence", () => {
       attendees: [attendee.id],
       timeZone: "Europe/Berlin",
     });
-    const ictHour = (iso: string) =>
-      Number(
-        new Intl.DateTimeFormat("en-US", {
-          timeZone: "Asia/Ho_Chi_Minh",
-          hour: "numeric",
-          hourCycle: "h23",
-        }).format(new Date(iso)),
-      );
     expect(slots.length).toBeGreaterThan(0);
     for (const s of slots) {
       expect(ictHour(s.start)).toBeGreaterThanOrEqual(9);
@@ -120,6 +120,43 @@ describe("Issue #98 findSlots time zone precedence", () => {
       "2027-01-04T02:00:00.000Z",
       "2027-01-04T09:00:00.000Z",
     ]);
+  });
+
+  test.each(["Europe/Berlin", "America/New_York"])(
+    "an attendee without a saved schedule keeps 08:00-18:00 ICT under a %s caller zone",
+    async (zone) => {
+      const attendee = await insertUser();
+      const slots = await SchedulerService.findSlots({
+        ...window,
+        attendees: [attendee.id],
+        timeZone: zone,
+      });
+      expect(slots.length).toBeGreaterThan(0);
+      for (const s of slots) {
+        expect(ictHour(s.start)).toBeGreaterThanOrEqual(8);
+        expect(ictHour(s.end)).toBeLessThanOrEqual(18);
+      }
+    },
+  );
+
+  test("POST /api/slots/find ignores a client-sent callerUserId", async () => {
+    const caller = await insertUser("UTC");
+    const other = await insertUser("Asia/Tokyo");
+    const res = await findSlotsRoute(
+      new Request("http://localhost:3000/api/slots/find", {
+        method: "POST",
+        headers: { "x-user-id": caller.id, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...window,
+          attendees: [caller.id],
+          callerUserId: other.id,
+        }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const slots = (await res.json()) as Array<{ start: string }>;
+    // The window is the real caller's UTC day, not the spoofed Tokyo day.
+    expect(slots[0]?.start).toBe("2027-01-04T00:00:00.000Z");
   });
 
   test("POST /api/slots/find rejects an invalid timeZone with 400", async () => {

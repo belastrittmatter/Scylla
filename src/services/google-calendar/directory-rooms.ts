@@ -154,6 +154,8 @@ export async function resolveAttendeeInfo(
   };
 }
 
+const MAX_ROOM_PAGES = 50;
+
 /**
  * Lists physical resource rooms available in the organization from Google Workspace Directory.
  */
@@ -172,6 +174,10 @@ export async function listResourceRooms(
         };
 
   const cacheKey = accountCacheKey(options);
+  const now = Date.now();
+  for (const [key, entry] of directoryCache.cachedRoomsByAccount.entries()) {
+    if (entry.expiresAt <= now) directoryCache.cachedRoomsByAccount.delete(key);
+  }
   const cached = directoryCache.cachedRoomsByAccount.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt && cached.data.length > 0) {
     return cached.data;
@@ -198,7 +204,16 @@ export async function listResourceRooms(
 
   const items: Array<Record<string, unknown>> = [];
   let pageToken: string | undefined;
+  const seenTokens = new Set<string>();
   do {
+    if (pageToken) {
+      if (seenTokens.has(pageToken) || seenTokens.size >= MAX_ROOM_PAGES - 1) {
+        throw new Error(
+          `Google Admin Directory rooms pagination aborted after ${seenTokens.size + 1} pages`,
+        );
+      }
+      seenTokens.add(pageToken);
+    }
     const url = new URL(
       "https://admin.googleapis.com/admin/directory/v1/customer/my_customer/resources/calendars",
     );
@@ -220,7 +235,8 @@ export async function listResourceRooms(
     }
 
     items.push(...((data.items || []) as Array<Record<string, unknown>>));
-    pageToken = data.nextPageToken;
+    pageToken =
+      typeof data.nextPageToken === "string" ? data.nextPageToken : undefined;
   } while (pageToken);
   for (const item of items) {
     const em = String(item.resourceEmail || "").toLowerCase();

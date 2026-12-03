@@ -10,6 +10,7 @@ import {
 import { asc, eq, and, gte, lte, inArray, isNull, or, sql } from "drizzle-orm";
 import { GoogleCalendarService } from "./google-calendar";
 import { RoomService } from "./rooms";
+import { zonedMidnight } from "@/utils/zoned-midnight";
 
 export interface FindSlotsParams {
   attendees: string[]; // Email addresses or user IDs
@@ -117,32 +118,9 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Midnight of a YYYY-MM-DD date in `timeZone`; other inputs are taken as instants. */
 function windowBound(value: Date | string, timeZone: string): Date {
-  if (typeof value !== "string" || !DATE_ONLY.test(value)) {
-    return new Date(value);
-  }
-  const utcMidnight = Date.parse(`${value}T00:00:00Z`);
-  const offsetAt = (ms: number) => {
-    const p = Object.fromEntries(
-      new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        hourCycle: "h23",
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "numeric",
-        minute: "numeric",
-        second: "numeric",
-      })
-        .formatToParts(new Date(ms))
-        .map((x) => [x.type, Number(x.value)]),
-    );
-    return (
-      Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - ms
-    );
-  };
-  // Second pass corrects for a DST change between UTC midnight and local midnight.
-  const guess = utcMidnight - offsetAt(utcMidnight);
-  return new Date(utcMidnight - offsetAt(guess));
+  return typeof value === "string" && DATE_ONLY.test(value)
+    ? zonedMidnight(value, timeZone)
+    : new Date(value);
 }
 
 function parseTimeToMinutes(timeStr: string): number {

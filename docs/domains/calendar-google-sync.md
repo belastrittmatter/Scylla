@@ -46,9 +46,9 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 - Known issue (unfixed): `listEvents` does not paginate and `/api/calendar` requests `maxResults: 100` with `showDeleted: true`. With >100 events in the window the reconciler can mark live bookings cancelled. Same truncation in `get_my_agenda`.
 - Known issue (unfixed): `GET /api/calendar?attendeeEmails=` has no teammate restriction (unlike `/api/calendar/busy`); Google ACLs are the only guard.
 - Known issue (unfixed): `/api/calendar` loads every user and all rooms from the DB to build name/avatar maps (cross-tenant in-memory read).
-- Known issue (unfixed): `hasAdminApiPermission` is process-global (one 403 disables admin lookups for all users until restart; `clearCache()` does not reset it). Rooms (`listResourceRooms`, paginated) and directory users are cached per account for 180s.
+- Known issue (unfixed): `hasAdminApiPermission` is process-global (one 403 disables admin lookups for all users until restart; `clearCache()` does not reset it). Rooms (`listResourceRooms`, paginated, throws on a repeated page token or after 50 pages) and directory users are cached per account for 180s; expired entries are evicted on read.
 - The reconciler runs only as a side effect of `GET /api/calendar`: no webhook, no background job, no DB -> Google direction.
-- All-day events map Google's exclusive `end.date` to `T00:00:00Z` of that date; start and end use UTC, not the calendar zone.
+- All-day `start.date`/`end.date` (exclusive) become midnight in the calendar's zone from the `events.list` response (`timeZone`, UTC when missing or invalid); a midnight skipped by DST becomes the first valid instant of that day.
 - Two unrelated functions are named `normalizeAttendees` (`google-calendar/event-helpers.ts` vs `booking-token-helper.ts`).
 - Default ranges use server-local time; display assumes `Asia/Ho_Chi_Minh`.
 - The mock event store is module-global; call `resetMockEvents()` and `GoogleCalendarService.clearCache()` in tests. Mock free/busy is always empty.

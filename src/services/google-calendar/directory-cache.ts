@@ -21,13 +21,14 @@ export function accountCacheKey(options: {
   accessToken?: string;
 }): string {
   const accountRec = options.accountRecord as
-    { id?: string; userId?: string } | undefined;
+    { id?: string; userId?: string; accessToken?: string | null } | undefined;
+  const token = options.accessToken || accountRec?.accessToken;
   return accountRec?.userId
     ? `user:${accountRec.userId}`
     : accountRec?.id
       ? `account:${accountRec.id}`
-      : options.accessToken
-        ? `token:${createHash("sha256").update(options.accessToken).digest("hex")}`
+      : token
+        ? `token:${createHash("sha256").update(token).digest("hex")}`
         : "anonymous";
 }
 
