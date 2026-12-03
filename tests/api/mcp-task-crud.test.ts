@@ -174,5 +174,12 @@ describe("MCP Task CRUD & Comments Suite", () => {
       (await tools["get_task"].handler({ taskId: parent.id })).content[0].text,
     );
     expect(got.task.subTaskProgress).toEqual({ total: 1, resolved: 1 });
+
+    const listed = JSON.parse(
+      (await tools["list_tasks"].handler({ teamId: team.id })).content[0].text,
+    ).tasks as { id: string; parentTaskId: string | null }[];
+    const byId = new Map(listed.map((t) => [t.id, t.parentTaskId]));
+    expect(byId.get(child.id)).toBe(parent.id);
+    expect(byId.get(parent.id)).toBeNull();
   });
 });
