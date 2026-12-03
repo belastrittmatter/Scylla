@@ -7,8 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { isProgressComplete, progressLabel } from "./sub-task-progress";
-import { StatusIcon } from "./task-status-icon";
-import { isResolved, statusLabel, toggleSubTask } from "./sub-task-controls";
+import {
+  SubTaskStatusButton,
+  isResolved,
+  statusLabel,
+  toggleSubTask,
+} from "./sub-task-controls";
 import { useTaskTree } from "./task-tree-context";
 import { isPendingTask } from "./task-utils";
 import type { TaskItem, TaskStatus } from "./task-types";
@@ -129,10 +133,11 @@ export function TaskDrawerSubTasks({
               >
                 {sub.title}
               </button>
-              <span title={statusLabel(sub.status)} className="flex">
-                <StatusIcon status={sub.status as TaskStatus} />
-                <span className="sr-only">{statusLabel(sub.status)}</span>
-              </span>
+              <span className="sr-only">{statusLabel(sub.status)}</span>
+              <SubTaskStatusButton
+                sub={sub}
+                onToggle={readOnly ? undefined : (done) => toggle(sub, done)}
+              />
             </li>
           ))}
         </ul>

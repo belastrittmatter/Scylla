@@ -35,6 +35,40 @@ export function toggleSubTask(
   }
 }
 
+/**
+ * Status icon on a sub-task row that also resolves/unresolves it, like the row's checkbox.
+ * Pointer shortcut only: the checkbox stays the keyboard/screen-reader control.
+ */
+export function SubTaskStatusButton({
+  sub,
+  onToggle,
+}: {
+  sub: TaskItem;
+  /** Omitted renders the icon read-only. */
+  onToggle?: (done: boolean) => void;
+}) {
+  const label = statusLabel(sub.status);
+  if (!onToggle || isPendingTask(sub)) {
+    return (
+      <span title={label} className="flex">
+        <StatusIcon status={sub.status as TaskStatus} />
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      title={`${label} · click to mark ${isResolved(sub) ? "not done" : "done"}`}
+      onClick={() => onToggle(!isResolved(sub))}
+      className="flex cursor-pointer rounded-full hover:bg-muted hover:ring-2 hover:ring-muted"
+    >
+      <StatusIcon status={sub.status as TaskStatus} />
+    </button>
+  );
+}
+
 /** "↳ Parent" breadcrumb on a sub-task card/row, in place of the project label. */
 export function ParentTaskLink({
   parent,
@@ -163,9 +197,13 @@ export function SubTaskInlineList({
             <span className="sr-only">{statusLabel(s.status)}:</span>
             <span className="truncate">{s.title}</span>
           </button>
-          <span title={statusLabel(s.status)} className="flex">
-            <StatusIcon status={s.status as TaskStatus} />
-          </span>
+          <SubTaskStatusButton
+            sub={s}
+            onToggle={
+              onMoveTask &&
+              ((done) => toggleSubTask(parent, subTasks, s, done, onMoveTask))
+            }
+          />
         </li>
       ))}
     </ul>
