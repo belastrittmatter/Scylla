@@ -10,8 +10,9 @@ import { userNameSchema } from "@/lib/validations/user";
 import { ALL_MCP_CAPABILITIES } from "@/constants/agent-capabilities";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
+import { getAuthBaseUrl, getMcpResourceUrl } from "@/lib/mcp-resource";
 
-const appUrl = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+const appUrl = getAuthBaseUrl();
 
 export const auth = betterAuth({
   baseURL: appUrl,
@@ -107,7 +108,7 @@ export const auth = betterAuth({
     mcp({
       loginPage: "/sign-in",
       consentPage: "/consent",
-      resource: `${appUrl}/api/mcp`,
+      resource: getMcpResourceUrl(),
       scopes: [
         "openid",
         "profile",

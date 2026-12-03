@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
     await syncOAuthConsentsToAgents(session.user.id);
     return NextResponse.json({ success: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Sync failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("/api/agents/sync failed:", err);
+    return NextResponse.json({ error: "Sync failed" }, { status: 500 });
   }
 }
