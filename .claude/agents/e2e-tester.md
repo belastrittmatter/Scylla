@@ -1,6 +1,6 @@
 ---
 name: e2e-tester
-description: Executes E2E Playwright browser tests for MCP Calendar Server and reports results.
+description: Executes E2E Playwright browser tests for Scylla and reports results.
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: inherit
 ---

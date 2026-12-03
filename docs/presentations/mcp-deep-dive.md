@@ -1,3 +1,5 @@
+> Presentation material; may be out of date — the source of truth is `docs/domains/agent-mcp.md` and `docs/adr/`.
+
 # MODEL CONTEXT PROTOCOL (MCP) & OAUTH 2.1 AUTHENTICATION DEEP DIVE
 
 > **Comprehensive Technical Architecture & Presentation Guide**  

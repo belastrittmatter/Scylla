@@ -1,5 +1,5 @@
 ---
-description: UI and styling specialist for MCP Calendar Server. Handles Tailwind CSS utility usage, shadcn/ui components, and layout styling.
+description: UI and styling specialist for Scylla. Handles Tailwind CSS utility usage, shadcn/ui components, and layout styling.
 mode: subagent
 ---
 
