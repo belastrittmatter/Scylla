@@ -4,6 +4,7 @@ import * as React from "react";
 import { getWorkspaceDataAction } from "@/actions";
 import type { TaskItem, Team, Project, TaskUser } from "./task-types";
 import type { WorkspaceTeamMember } from "@/services/task/workspace-types";
+import { withSubTaskProgress } from "./task-selectors";
 
 interface WorkspaceCacheSnapshot {
   teams: Team[];
@@ -117,10 +118,15 @@ export function useTaskWorkspaceData(): TaskWorkspaceData {
     setAttempt((n) => n + 1);
   }, []);
 
+  const tasksWithProgress = React.useMemo(
+    () => withSubTaskProgress(tasks),
+    [tasks],
+  );
+
   return {
     teams,
     projects,
-    tasks,
+    tasks: tasksWithProgress,
     users,
     teamMembers,
     isLoading,

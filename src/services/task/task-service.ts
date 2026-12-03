@@ -40,6 +40,14 @@ export class TaskDateRangeError extends Error {
   }
 }
 
+/** Thrown when a sub-task would get its own sub-task (one nesting level only). */
+export class SubTaskDepthError extends Error {
+  constructor() {
+    super("A sub-task cannot have its own sub-tasks");
+    this.name = "SubTaskDepthError";
+  }
+}
+
 /** Both dates set → start must not be after due; a null/absent date imposes no constraint. */
 function assertDateOrder(
   start: Date | null | undefined,
@@ -120,7 +128,7 @@ export class TaskService {
         );
       }
       if (parentRecord.parentTaskId) {
-        throw new Error("A sub-task cannot have its own sub-tasks");
+        throw new SubTaskDepthError();
       }
     }
 

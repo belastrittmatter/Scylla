@@ -5,7 +5,11 @@ import {
 } from "@/components/tasks/task-utils";
 import { TeamService } from "@/services/team/team-service";
 import { ProjectService } from "@/services/project/project-service";
-import { TaskService, TaskDateRangeError } from "@/services/task/task-service";
+import {
+  SubTaskDepthError,
+  TaskService,
+  TaskDateRangeError,
+} from "@/services/task/task-service";
 import { db, user } from "@/db";
 import { taskTimeSession } from "@/db/schema";
 import { inArray, sql } from "drizzle-orm";
@@ -498,7 +502,11 @@ export function registerTaskTools(server: McpServer, ctx: McpToolContext) {
           estimatedMinutes: estimatedMinutes ?? 60,
         });
       } catch (err) {
-        if (err instanceof TaskDateRangeError) return formatToolError(err);
+        if (
+          err instanceof TaskDateRangeError ||
+          err instanceof SubTaskDepthError
+        )
+          return formatToolError(err);
         throw err;
       }
 

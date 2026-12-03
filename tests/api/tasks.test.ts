@@ -90,7 +90,13 @@ describe("Tasks REST API Endpoints", () => {
     const parent = await (await post({ title: "Parent" })).json();
     const res = await post({ title: "Child", parentTaskId: parent.id });
     expect(res.status).toBe(201);
-    expect((await res.json()).parentTaskId).toBe(parent.id);
+    const child = (await res.json()) as { id: string; parentTaskId: string };
+    expect(child.parentTaskId).toBe(parent.id);
+    const grandchild = await post({
+      title: "Too deep",
+      parentTaskId: child.id,
+    });
+    expect(grandchild.status).toBe(400);
 
     const missing = await post({ title: "Orphan", parentTaskId: "nope" });
     expect(missing.status).toBe(404);

@@ -117,3 +117,16 @@ export function makeCanEditTask(
       isTeamOwner: teams.find((t) => t.id === task.teamId)?.ownerId === userId,
     });
 }
+
+/** Recomputes each parent's sub-task progress from the list, so optimistic moves/deletes stay in sync. */
+export function withSubTaskProgress(tasks: TaskItem[]): TaskItem[] {
+  const progress = new Map<string, { total: number; resolved: number }>();
+  for (const t of tasks) {
+    if (!t.parentTaskId) continue;
+    const p = progress.get(t.parentTaskId) ?? { total: 0, resolved: 0 };
+    p.total += 1;
+    if (t.status === "done" || t.status === "cancelled") p.resolved += 1;
+    progress.set(t.parentTaskId, p);
+  }
+  return tasks.map((t) => ({ ...t, subTaskProgress: progress.get(t.id) }));
+}

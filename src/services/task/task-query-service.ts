@@ -21,7 +21,8 @@ export class TaskQueryService {
           columns: { id: true, name: true, email: true, image: true },
         },
         project: { columns: { id: true, name: true, slug: true, color: true } },
-        subTasks: { orderBy: [asc(task.position), asc(task.createdAt)] },
+        // position is per status column, so creation order is the only stable one here
+        subTasks: { orderBy: [asc(task.createdAt)] },
       },
     });
     if (!record) return null;
