@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { authorizeMcpOAuthClaims } from "@/app/api/mcp/route";
 import { db, user } from "@/db";
+import { getAuthBaseUrl } from "@/lib/mcp-resource";
 
 const userId = `usr_150_noclient_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -16,7 +17,7 @@ function toolsList(): Request {
   });
 }
 
-describe("OAuth token without clientId (#150)", () => {
+describe("OAuth token without userId or clientId (#150)", () => {
   beforeAll(async () => {
     await db
       .insert(user)
@@ -26,7 +27,8 @@ describe("OAuth token without clientId (#150)", () => {
     await db.delete(user).where(eq(user.id, userId));
   });
 
-  test("is rejected instead of skipping revocation and consent narrowing", async () => {
+  test("missing or empty azp is rejected instead of skipping revocation and consent narrowing", async () => {
+    const expectedMetadata = `resource_metadata="${getAuthBaseUrl()}/.well-known/oauth-protected-resource/api/mcp"`;
     for (const azp of [undefined, ""]) {
       const res = await authorizeMcpOAuthClaims(toolsList(), {
         sub: userId,
@@ -34,7 +36,24 @@ describe("OAuth token without clientId (#150)", () => {
         scope: "calendar.readonly",
       } as unknown as Parameters<typeof authorizeMcpOAuthClaims>[1]);
       expect(res.status).toBe(401);
-      expect(res.headers.get("WWW-Authenticate")).toContain("invalid_token");
+      const wwwAuth = res.headers.get("WWW-Authenticate");
+      expect(wwwAuth).toContain('error="invalid_token"');
+      expect(wwwAuth).toContain(expectedMetadata);
+    }
+  });
+
+  test("missing or empty sub is rejected with a 401 challenge", async () => {
+    const expectedMetadata = `resource_metadata="${getAuthBaseUrl()}/.well-known/oauth-protected-resource/api/mcp"`;
+    for (const sub of [undefined, ""]) {
+      const res = await authorizeMcpOAuthClaims(toolsList(), {
+        sub,
+        azp: "client_150_test",
+        scope: "calendar.readonly",
+      } as unknown as Parameters<typeof authorizeMcpOAuthClaims>[1]);
+      expect(res.status).toBe(401);
+      const wwwAuth = res.headers.get("WWW-Authenticate");
+      expect(wwwAuth).toContain('error="invalid_token"');
+      expect(wwwAuth).toContain(expectedMetadata);
     }
   });
 });

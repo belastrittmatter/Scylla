@@ -5,6 +5,7 @@ import {
   ALL_MCP_CAPABILITIES,
   type McpCapabilityDefinition,
 } from "@/constants/agent-capabilities";
+import { normalizeOrigin } from "@/lib/mcp-resource";
 
 export { ALL_MCP_CAPABILITIES, type McpCapabilityDefinition };
 
@@ -80,7 +81,8 @@ export function createRevokedTokenResponse(
   appUrl: string,
   description = "The access token has been revoked",
 ): Response {
-  const metadataUrl = `${appUrl}/.well-known/oauth-protected-resource/api/mcp`;
+  const origin = normalizeOrigin(appUrl) ?? appUrl.trim().replace(/\/+$/, "");
+  const metadataUrl = `${origin}/.well-known/oauth-protected-resource/api/mcp`;
   return new Response(
     JSON.stringify({
       jsonrpc: "2.0",
