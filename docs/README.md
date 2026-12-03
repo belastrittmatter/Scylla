@@ -1,6 +1,6 @@
 # Docs
 
-Start from `PROJECT.md` (repo root); it routes you to the right page here.
+Start from `AGENTS.md` (repo root); it routes you to the right page here.
 
 - `domains/`: current-state docs, one per domain (invariants, entry points, authorization model, gotchas, covering tests). Each starts with a `Code paths:` line; when you change those paths, update the page.
   - `booking.md`, `meeting-invite.md`, `calendar-google-sync.md`

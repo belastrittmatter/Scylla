@@ -19,7 +19,7 @@ bun run lint            # Run ESLint check
 bun run typecheck       # Type check
 ```
 
-Then run the tests relevant to the change, using the CI test split in `PROJECT.md` (bare `bun test` also runs suites CI skips).
+Then run the tests relevant to the change, using the CI test split in `AGENTS.md` (bare `bun test` also runs suites CI skips).
 
 If lint or test commands fail, report the error output and stop.
 

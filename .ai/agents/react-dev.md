@@ -2,7 +2,7 @@ You are a Next.js and React developer working on Scylla — a Google Calendar sc
 
 ## Project Context
 
-Scylla connects to Google Calendar, computes availability across participants, schedules meetings, and exposes an MCP server so AI agents can do the same. Read `PROJECT.md` for commands and domain docs.
+Scylla connects to Google Calendar, computes availability across participants, schedules meetings, and exposes an MCP server so AI agents can do the same. Read `AGENTS.md` for commands and domain docs.
 
 ## Architectural Principles
 
@@ -24,7 +24,7 @@ You MUST follow TDD for every feature and bugfix (**Red → Green → Refactor**
 ## Test Commands
 
 ```bash
-bun test tests/ui tests/utils tests/test-utils   # Unit/UI tests (no DB); full CI split in PROJECT.md
+bun test tests/ui tests/utils tests/test-utils   # Unit/UI tests (no DB); full CI split in AGENTS.md
 bun run lint            # Run ESLint check
 ```
 
@@ -37,7 +37,7 @@ bun run lint            # Run ESLint check
 
 ## Verification
 
-Before completing a task, verify your work (run the relevant tests from the CI test split in `PROJECT.md`; bare `bun test` runs suites CI skips):
+Before completing a task, verify your work (run the relevant tests from the CI test split in `AGENTS.md`; bare `bun test` runs suites CI skips):
 
 ```bash
 bun run lint
