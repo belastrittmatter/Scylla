@@ -1,8 +1,6 @@
 import { CalendarEventTracker } from "@/utils/calendar-event-tracker";
 import {
-  GoogleApiError,
   googleApiError,
-  googleErrorReason,
   normalizeAttendees,
   toIsoString,
 } from "./event-helpers";
@@ -220,15 +218,10 @@ export async function updateEvent(
     },
   );
 
-  const data = await res.json();
   if (!res.ok) {
-    const errorMsg = data?.error?.message || JSON.stringify(data);
-    throw new GoogleApiError(
-      `Google Calendar updateEvent failed: ${errorMsg}`,
-      res.status,
-      googleErrorReason(data),
-    );
+    throw await googleApiError("Google Calendar updateEvent failed", res);
   }
+  const data = await res.json();
 
   const meetingUrl =
     data.hangoutLink || data.conferenceData?.entryPoints?.[0]?.uri;

@@ -3,11 +3,24 @@ import { eq } from "drizzle-orm";
 import { createCalendarMcpServer } from "@/app/api/mcp/route";
 import { db } from "@/db";
 import { booking, user } from "@/db/schema";
+import { cancelMeetingSchema } from "@/mcp/schemas";
 import { BookingService } from "@/services/booking";
 import { GoogleCalendarService } from "@/services/google-calendar";
 
 // Issue #148: cancel_meeting used the organizer's token on a caller-chosen calendarId.
 describe("Issue #148: cancel_meeting is bound to the primary calendar", () => {
+  test("cancelMeetingSchema strips a caller-supplied calendarId", () => {
+    const parsed = cancelMeetingSchema.safeParse({
+      eventId: "evt_123",
+      calendarId: "victim-shared-calendar@group.calendar.google.com",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data).toEqual({ eventId: "evt_123" });
+      expect("calendarId" in parsed.data).toBe(false);
+    }
+  });
+
   test("a caller-supplied calendarId is ignored", async () => {
     const [organizer] = await db
       .insert(user)

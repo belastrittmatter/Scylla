@@ -311,4 +311,34 @@ describe("MCP reschedule/cancel on events Scylla does not manage", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("reports a non-JSON Google update failure with HTTP status and never leaks the body", async () => {
+    const getSpy = spyOn(GoogleCalendarService, "getEvent").mockResolvedValue(
+      googleEvent("evt_raw_html", true),
+    );
+    const fetchSpy = mockFetch(
+      () =>
+        new Response(`<html><body>502 ${FAKE_SECRET}</body></html>`, {
+          status: 502,
+          headers: { "Content-Type": "text/html" },
+        }),
+    );
+    try {
+      const res = await (
+        await tools()
+      )["reschedule_meeting"].handler({
+        eventId: "evt_raw_html",
+        newStart: "2030-02-01T12:00:00.000Z",
+        newEnd: "2030-02-01T13:00:00.000Z",
+      });
+      expect(res.isError).toBe(true);
+      expect(res.content[0].text).toBe(
+        "Could not reschedule event evt_raw_html: Google Calendar returned HTTP 502 (unknown) (this event is not managed by Scylla). Retry later.",
+      );
+      expect(res.content[0].text).not.toContain(FAKE_SECRET);
+    } finally {
+      getSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
 });

@@ -30,6 +30,7 @@ const activeRoom = {
   id: `room_mcp148_active_${suffix}`,
   name: "MCP148 Active",
   email: `mcp148-active-${suffix}@resource.calendar.google.com`,
+  googleResourceEmail: `mcp148-active-alias-${suffix}@resource.calendar.google.com`,
   capacity: 10,
   isActive: true,
 };
@@ -37,6 +38,7 @@ const inactiveRoom = {
   id: `room_mcp148_inactive_${suffix}`,
   name: "MCP148 Inactive",
   email: `mcp148-inactive-${suffix}@resource.calendar.google.com`,
+  googleResourceEmail: `mcp148-inactive-alias-${suffix}@resource.calendar.google.com`,
   capacity: 10,
   isActive: false,
 };
@@ -120,7 +122,9 @@ describe("Issue #148: MCP booking tools use BookingService", () => {
         roomId: activeRoom.id,
       });
       expect(res.isError).toBeFalsy();
-      expect(createSpy.mock.calls.at(-1)?.[0].roomEmail).toBe(activeRoom.email);
+      expect(createSpy.mock.calls.at(-1)?.[0].roomEmail).toBe(
+        activeRoom.googleResourceEmail,
+      );
       const { eventId, hasRoom } = JSON.parse(res.content[0].text);
       expect(hasRoom).toBe(true);
       const [stored] = await db
@@ -150,6 +154,126 @@ describe("Issue #148: MCP booking tools use BookingService", () => {
       .from(booking)
       .where(eq(booking.gcalEventId, eventId));
     expect(stored.roomId).toBe(activeRoom.id);
+  });
+
+  it("book_meeting resolves a catalog room by mixed-case googleResourceEmail and enforces isActive", async () => {
+    const t = await tools();
+    const okRes = await t["book_meeting"].handler({
+      summary: "Room by googleResourceEmail",
+      start: at(14),
+      end: at(15),
+      attendees: [],
+      roomEmail: activeRoom.googleResourceEmail.toUpperCase(),
+    });
+    expect(okRes.isError).toBeFalsy();
+    const { eventId } = JSON.parse(okRes.content[0].text);
+    const [stored] = await db
+      .select()
+      .from(booking)
+      .where(eq(booking.gcalEventId, eventId));
+    expect(stored.roomId).toBe(activeRoom.id);
+
+    const createSpy = spyOn(GoogleCalendarService, "createEvent");
+    try {
+      const inactiveRes = await t["book_meeting"].handler({
+        summary: "Inactive by googleResourceEmail",
+        start: at(14),
+        end: at(15),
+        attendees: [],
+        roomEmail: inactiveRoom.googleResourceEmail.toUpperCase(),
+      });
+      expect(inactiveRes.isError).toBe(true);
+      expect(inactiveRes.content[0].text).toContain("inactive");
+      expect(createSpy).not.toHaveBeenCalled();
+    } finally {
+      createSpy.mockRestore();
+    }
+  });
+
+  it("book_meeting rejects an unknown roomId even when roomEmail is provided, unless roomId === roomEmail", async () => {
+    const t = await tools();
+    const unlistedResource = `unlisted-${suffix}@resource.calendar.google.com`;
+    const createSpy = spyOn(GoogleCalendarService, "createEvent");
+    try {
+      const bogusWithCatalog = await t["book_meeting"].handler({
+        summary: "Bogus id with catalog email",
+        start: at(14),
+        end: at(15),
+        attendees: [],
+        roomId: "room_does_not_exist",
+        roomEmail: activeRoom.email,
+      });
+      expect(bogusWithCatalog.isError).toBe(true);
+      expect(bogusWithCatalog.content[0].text).toContain("room_does_not_exist");
+      expect(createSpy).not.toHaveBeenCalled();
+
+      const bogusNonResource = await t["book_meeting"].handler({
+        summary: "Arbitrary email as room",
+        start: at(14),
+        end: at(15),
+        attendees: [],
+        roomEmail: "not-a-room@example.com",
+      });
+      expect(bogusNonResource.isError).toBe(true);
+      expect(bogusNonResource.content[0].text).toContain(
+        "resource.calendar.google.com",
+      );
+      expect(createSpy).not.toHaveBeenCalled();
+
+      const sameIdAndEmail = await t["book_meeting"].handler({
+        summary: "Google-only resource room",
+        start: at(14),
+        end: at(15),
+        attendees: [],
+        roomId: unlistedResource,
+        roomEmail: unlistedResource,
+      });
+      expect(sameIdAndEmail.isError).toBeFalsy();
+      expect(createSpy.mock.calls.at(-1)?.[0].roomEmail).toBe(unlistedResource);
+    } finally {
+      createSpy.mockRestore();
+    }
+  });
+
+  it("book_meeting logs rollback deleteEvent failures and still returns the DB error", async () => {
+    const createSpy = spyOn(GoogleCalendarService, "createEvent");
+    const rollbackErr = new Error("simulated rollback failure");
+    const deleteSpy = spyOn(
+      GoogleCalendarService,
+      "deleteEvent",
+    ).mockRejectedValue(rollbackErr);
+    const insertSpy = spyOn(db, "insert").mockImplementation(() => {
+      throw new Error("simulated insert failure");
+    });
+    const errorSpy = spyOn(console, "error");
+    try {
+      const res = await (
+        await tools()
+      )["book_meeting"].handler({
+        summary: "Rollback fails too",
+        start: at(16),
+        end: at(17),
+        attendees: [],
+      });
+      expect(res.isError).toBe(true);
+      expect(res.content[0].text).toContain("simulated insert failure");
+      const created = (await createSpy.mock.results.at(-1)?.value) as
+        { id: string } | undefined;
+      expect(created?.id).toBeTruthy();
+      expect(deleteSpy).toHaveBeenCalled();
+      expect(
+        errorSpy.mock.calls.some(
+          (args) =>
+            args.some((a) => String(a).includes(created!.id)) &&
+            args.includes(rollbackErr),
+        ),
+      ).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
+      insertSpy.mockRestore();
+      createSpy.mockRestore();
+      deleteSpy.mockRestore();
+    }
   });
 
   it("book_meeting rolls back the Google event when the DB insert fails", async () => {
@@ -261,12 +385,49 @@ describe("Issue #148: MCP booking tools use BookingService", () => {
         roomEmail: activeRoom.email,
       });
       expect(res.isError).toBeFalsy();
-      expect(updateSpy.mock.calls.at(-1)?.[1].roomEmail).toBe(activeRoom.email);
+      expect(updateSpy.mock.calls.at(-1)?.[1].roomEmail).toBe(
+        activeRoom.googleResourceEmail,
+      );
       const [stored] = await db
         .select()
         .from(booking)
         .where(eq(booking.id, created.id));
       expect(stored.roomId).toBe(activeRoom.id);
+    } finally {
+      updateSpy.mockRestore();
+    }
+  });
+
+  it("reschedule_meeting preserves an uncatalogued Google resource room on time-only reschedule", async () => {
+    const unlistedResource = `unlisted-keep-${suffix}@resource.calendar.google.com`;
+    const created = await BookingService.createBooking({
+      title: "Uncatalogued room meeting",
+      organizerUserId: organizerId,
+      roomEmail: unlistedResource,
+      attendees: ["guest@example.com"],
+      startTime: at(8),
+      endTime: at(9),
+    });
+    expect(created.roomId).toBeNull();
+    const updateSpy = spyOn(GoogleCalendarService, "updateEvent");
+    try {
+      const res = await (
+        await tools()
+      )["reschedule_meeting"].handler({
+        eventId: created.id,
+        newStart: at(20),
+        newEnd: at(21),
+      });
+      expect(res.isError).toBeFalsy();
+      expect(updateSpy.mock.calls.at(-1)?.[1].attendees).toBeUndefined();
+      const updated = (await updateSpy.mock.results.at(-1)?.value) as {
+        attendees?: Array<{ email: string; resource?: boolean }>;
+      };
+      expect(
+        updated.attendees?.some(
+          (a) => a.email === unlistedResource && a.resource === true,
+        ),
+      ).toBe(true);
     } finally {
       updateSpy.mockRestore();
     }
