@@ -24,6 +24,7 @@ import {
   getUserAvatarColor,
 } from "./task-utils";
 import { StatusIcon } from "./task-status-icon";
+import { TaskTableTitle } from "./task-table-title";
 import { TASK_FORM_STATUSES } from "./task-types";
 import type { TaskItem, TaskStatus } from "./task-types";
 
@@ -40,6 +41,11 @@ interface TaskTableRowProps {
   onToggleSelect?: (id: string) => void;
   /** False keeps the cell (column alignment) but hides the checkbox. */
   selectable?: boolean;
+  /** 1 = sub-task nested under its parent row. */
+  depth?: 0 | 1;
+  /** Set on parent rows whose sub-tasks are nested below. */
+  expanded?: boolean;
+  onToggleExpand?: () => void;
 }
 
 /** Single-line row: status, title + context, priority, due date, assignee. */
@@ -53,11 +59,13 @@ export function TaskTableRow({
   anySelected = false,
   onToggleSelect,
   selectable = true,
+  depth = 0,
+  expanded,
+  onToggleExpand,
 }: TaskTableRowProps) {
   const isClosed = task.status === "done" || task.status === "cancelled";
   const deadline = getDeadlineStatus(task.dueDate, isClosed);
   const priority = getQuietPriority(task.priority, isClosed);
-  const project = contextLabel?.split(" · ").pop();
   const status =
     TASK_FORM_STATUSES.find((s) => s.value === task.status) ??
     TASK_FORM_STATUSES[0];
@@ -66,7 +74,12 @@ export function TaskTableRow({
     <TableRow
       onClick={() => onSelectTask(task)}
       data-state={selected ? "selected" : undefined}
-      className="group/row cursor-pointer"
+      className={cn(
+        "group/row cursor-pointer",
+        // TableRow shades rows holding an open popup (aria-expanded); an expanded sub-task toggle is not one.
+        onToggleExpand &&
+          "has-aria-expanded:bg-transparent hover:has-aria-expanded:bg-muted/50",
+      )}
     >
       {onToggleSelect && (
         <TableCell className="w-0 pr-0" onClick={(e) => e.stopPropagation()}>
@@ -117,30 +130,14 @@ export function TaskTableRow({
       </TableCell>
 
       <TableCell className="w-full max-w-0">
-        <div className="flex min-w-0 items-baseline gap-2">
-          {/* Real button for keyboard access; its click bubbles to the row handler. */}
-          <button
-            type="button"
-            className={cn(
-              "min-w-0 truncate text-left font-medium focus-visible:outline-2 focus-visible:outline-ring",
-              isClosed && "text-muted-foreground",
-            )}
-          >
-            {task.title}
-          </button>
-          {project && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span className="min-w-0 max-w-[40%] shrink truncate text-xs text-muted-foreground" />
-                }
-              >
-                {project}
-              </TooltipTrigger>
-              <TooltipContent>{contextLabel}</TooltipContent>
-            </Tooltip>
-          )}
-        </div>
+        <TaskTableTitle
+          task={task}
+          depth={depth}
+          expanded={expanded}
+          onToggleExpand={onToggleExpand}
+          contextLabel={contextLabel}
+          onSelectTask={onSelectTask}
+        />
       </TableCell>
 
       <TableCell>
