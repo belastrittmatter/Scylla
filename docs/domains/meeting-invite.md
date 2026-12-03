@@ -8,21 +8,16 @@ A signed-in organizer creates a reusable public link (`/book/<slug>`) for a fixe
 
 ## Entry points
 
-- Service: `src/services/meeting-invite.ts` (`MeetingInviteService`: `generateSlug`, `createInvite`, `getInviteBySlug`, `listInvitesByOrganizer`, `getAvailableSlots`, `bookSlot`).
-- Helpers: `src/services/meeting-invite/meeting-invite-slots.ts` (`findInviteSlots`, `getAvailableSlotsForInvite`), `meeting-invite-types.ts` (`MeetingInviteError`, `PublicInviteDetails`, `toPublicInviteDetails`).
-- Validation: `src/lib/validations/meeting-invite.ts` (`inviteSlotsBodySchema`, `bookInviteBodySchema`).
-- REST: `src/app/api/meeting-invites/route.ts` (POST create, GET own list: authenticated); `[slug]/route.ts`, `[slug]/slots/route.ts`, `[slug]/book/route.ts` (public).
-- Page: `src/app/book/[slug]/page.tsx` (public); UI in `src/components/booking/` (`meeting-booking-client.tsx` calls `/slots` and `/book`).
-- MCP: `create_shareable_booking_link` in `src/mcp/tools/invite-tools.ts`.
+- `src/services/meeting-invite.ts` (`MeetingInviteService`; slot logic and public projection in `src/services/meeting-invite/`).
+- `src/app/api/meeting-invites/` (create/list authenticated; `[slug]` routes public).
+- Tests to start from: `tests/security/issue-94-meeting-invites.test.ts`.
 
 ## Data
 
-| Table / column                  | Notes                                                                                              |
-| ------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `meeting_invite`                | `slug` unique (title slug + 8 hex from `randomBytes(4)`); `duration` default 30; `organizerUserId` |
-| `memberEmails`, `allowedEmails` | jsonb, lower-cased; `isRestricted`; `locationType` meet/room; `roomId`; `isActive`                 |
-| `bookingId`                     | legacy, no longer written (links are reusable)                                                     |
-| Writes `booking`                | via `BookingService.createBooking(..., tx)`                                                        |
+Schema: `src/db/schema.ts` (`meeting_invite`). Not obvious from it:
+
+- `memberEmails` and `allowedEmails` are stored lower-cased.
+- `bookingId` is legacy and no longer written (links are reusable); bookings go to `booking` via `BookingService.createBooking(..., tx)`.
 
 ## Invariants
 
@@ -59,12 +54,6 @@ The three `[slug]` routes and `/book/[slug]` are intentionally public and are no
 - `getAvailableSlotsForInvite` searches `${date}T12:00Z +/- 24h`; zones beyond UTC+/-12 get a truncated day.
 - Link base URL differs: REST trusts `Host` / `x-forwarded-proto`; MCP uses `NEXT_PUBLIC_APP_URL`. The MCP tool echoes `allowedEmails` back to the organizer's agent (not public, but mind it when changing the projection).
 - MCP agents create links by the tool's `allowedGuestEmails` input; `isRestricted` is derived from it being non-empty.
-
-## Covering tests
-
-- `tests/security/issue-94-meeting-invites.test.ts` (auth, projection leaks, restricted, concurrency, rollback, time zones)
-- `tests/api/meeting-invites.test.ts`
-- `tests/api/mcp-tools.test.ts` ("create_shareable_booking_link")
 
 ## Related ADRs
 

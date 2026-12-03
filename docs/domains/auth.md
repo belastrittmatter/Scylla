@@ -8,16 +8,13 @@ Human sign-in (Google only, better-auth), sessions, account linking and deletion
 
 ## Entry points
 
-- Server config: `src/lib/auth.ts` (better-auth 1.7.16). Client: `src/lib/auth-client.ts`. Catch-all: `src/app/api/auth/[...all]/route.ts`.
-- Proxy: `src/proxy.ts` (`PROTECTED_API_PREFIXES`, page matcher). Real page check: `src/app/(auth)/layout.tsx` (`auth.api.getSession` -> redirect to `/auth/sign-in`).
-- Identity helpers: `resolveUserId(req, explicitId?)` in `src/services/api-utils.ts` (REST); `resolveActionUserId()` and `getSessionUserId` in `src/actions/auth-helper.ts` (throws `Unauthorized: Active user session required`); MCP uses `createMcpToolContext` (see `agent-mcp.md`).
-- Pages: `src/app/auth/sign-in/page.tsx`, `src/app/auth/sign-out/page.tsx`, legacy `src/app/sign-in/page.tsx`; `/auth/sign-up` redirects to `/auth/sign-in` in `next.config.ts`.
-- Settings: `src/app/(auth)/account/settings/page.tsx` -> `src/components/settings/account-settings-view.tsx`. Name validation `userNameSchema` in `src/lib/validations/user.ts`, enforced in `databaseHooks`.
-- Security headers: `next.config.ts` (X-Frame-Options, HSTS, nosniff, Referrer-Policy, Permissions-Policy).
+- `src/lib/auth.ts` (better-auth server config) and `src/proxy.ts` (`PROTECTED_API_PREFIXES`).
+- Identity helpers: `resolveUserId` in `src/services/api-utils.ts` (REST), `resolveActionUserId` in `src/actions/auth-helper.ts`.
+- Tests to start from: `tests/api/proxy.test.ts`, `tests/lib/auth-config.test.ts`; helper `tests/test-utils/mock-session.ts`.
 
 ## Data
 
-`user` (email unique; `timezone`; global `role` default `member`), `session` (token unique), `account` (provider tokens incl. Google `accessToken`/`refreshToken`), `verification`, `jwks`. OAuth and agent tables are listed in `agent-mcp.md`. `apikey` is unused. There is no 2FA table.
+Schema: `src/db/schema.ts` (`user`, `session`, `account`, `verification`). OAuth and agent tables: see `agent-mcp.md`. Not obvious from it: `account` holds the Google `accessToken`/`refreshToken`; `user.role` is global, not a team role; there is no 2FA table.
 
 ## Invariants
 
@@ -48,14 +45,6 @@ Human sign-in (Google only, better-auth), sessions, account linking and deletion
 - `@better-auth/cli` is patched (`patches/`); `bun run db:auth-generate` writes into `src/db/schema.ts` and would clobber the hand-maintained schema. No `drizzle/` migrations directory exists; use `bun run db:push`.
 - Plugin block in `src/lib/auth.ts`: `jwt()`, `bearer()`, `mcp(...)`, `cimd(...)`, `agentAuth(...)`; `@better-auth/*` versions are pinned.
 - `BETTER_AUTH_URL` vs `NEXT_PUBLIC_APP_URL` mismatch breaks MCP audience (see `agent-mcp.md`).
-
-## Covering tests
-
-- `tests/api/proxy.test.ts`, `tests/security/issue-96-proxy-routes.test.ts`, `tests/lib/auth-config.test.ts`
-- `tests/actions/anonymous-actions.test.ts`, `tests/actions/server-actions.test.ts`, `tests/actions/booking-access.test.ts`
-- `tests/ui/sessions-card.test.tsx`, `tests/ui/sign-out.test.ts`, `tests/ui/consent-ui.test.tsx`, `tests/ui/account-settings.test.tsx`
-- Route auth: `tests/api/routes.test.ts`, `tests/api/teams.test.ts`, `tests/api/tasks.test.ts`, `tests/api/projects.test.ts`
-- Helper: `tests/test-utils/mock-session.ts` (stubs `resolveActionUserId`)
 
 ## Related ADRs
 

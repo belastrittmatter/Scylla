@@ -8,23 +8,18 @@ Create, reschedule and cancel meetings. Each booking is a `booking` row mirrored
 
 ## Entry points
 
-- Service facade: `src/services/booking.ts` (`BookingService`: `createBooking`, `reschedule`, `cancel`, `cancelSeries`, `cancelSeriesByBooking`, `getBookingById`, `getAgenda`, `canModify`).
-- Helpers in `src/services/booking/`: `booking-query-service.ts` (alias-id lookup, agenda), `booking-series-service.ts` (series cancel), `booking-token-helper.ts` (`sanitizeBookingDescription`, `getOrganizerToken`, `normalizeAttendees`).
-- `src/services/scheduler.ts` (`SchedulerService`: `findSlots`, event types, `getUserSchedule`, `bookingHasAttendee`); `src/services/rooms.ts` (`RoomService`).
-- REST: `src/app/api/bookings/route.ts`, `bookings/[id]/route.ts`, `bookings/agenda/route.ts`, `slots/find/route.ts`, `event-types/route.ts`, `event-types/[slug]/route.ts`, `rooms/route.ts`, `rooms/sync/route.ts`.
-- Server Actions: `src/actions/booking-actions.ts` (`createBookingAction`, `rescheduleBookingAction`, `cancelBookingAction`, `findSlotsAction`, `getAgendaAction`, `searchTeammatesAction`, `getRoomsAction`). Zod payloads: `src/actions/schemas.ts`.
-- MCP: `book_meeting`, `reschedule_meeting`, `cancel_meeting` (`booking-tools.ts`); `find_common_meeting_slots`, `compare_schedules` (`schedule-tools.ts`); `list_meeting_rooms` (`rooms-tools.ts`); `list_event_types` (`agenda-tools.ts`).
-- UI: `src/components/calendar/calendar-add-dialog.tsx` (expands recurring series client-side), `calendar-event-modal.tsx`; client wrapper `src/lib/api-client.ts`.
+- `src/services/booking.ts` (`BookingService` facade; helpers in `src/services/booking/`).
+- `src/services/scheduler.ts` (`SchedulerService`: slots, event types, schedules).
+- Tests to start from: `tests/security/issue-95-series-isolation.test.ts`, `tests/actions/booking-access.test.ts`, `tests/api/routes.test.ts`.
 
 ## Data
 
-| Table          | Notes                                                                                                                                                                                  |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `booking`      | `organizerUserId` required; `userId` ("calendar owner") never written by app code; `attendees` jsonb; `status` confirmed/cancelled; `gcalEventId` (+ `googleEventId`, MCP writes both) |
-| `event_type`   | `slug` unique; `userId` null = system template; `requiresRoom`, `minNoticeHours`, `bookingHorizonDays`, `isActive` are not enforced                                                    |
-| `schedule`     | `workingHours` jsonb, `timeZone` (used), `timezone` (duplicate, unused)                                                                                                                |
-| `meeting_room` | `email` unique (Google upsert key); org-global catalog                                                                                                                                 |
-| Unused         | `booking_attendee`, `schedule_rule`, `booking.googleMeetUrl`                                                                                                                           |
+Schema: `src/db/schema.ts` (`booking`, `event_type`, `schedule`, `meeting_room`). Not obvious from it:
+
+- `booking.userId` ("calendar owner") is never written by app code. MCP writes both `gcalEventId` and `googleEventId`.
+- `event_type.userId` null = system template. `requiresRoom`, `minNoticeHours`, `bookingHorizonDays`, `isActive` are not enforced.
+- `schedule.timeZone` is used; `schedule.timezone` is a duplicate and unused.
+- Unused: `booking_attendee`, `schedule_rule`, `booking.googleMeetUrl`.
 
 ## Invariants
 
@@ -62,14 +57,6 @@ Create, reschedule and cancel meetings. Each booking is a `booking` row mirrored
 - `getAgenda` uses UTC day bounds and filters in JS; default timezone is `Asia/Ho_Chi_Minh` across scheduler and MCP tools (hard-coded `+07:00` for date-only inputs).
 - MCP schedule tools pass `eventTypeId: "custom"` (silently not found). Event-type slug creation is read-then-insert and races to a 500.
 - Reschedule does not re-check room capacity or conflicts and updates Google before the DB.
-
-## Covering tests
-
-- `tests/services/domain-services.test.ts`, `tests/services/api-schemas.test.ts`, `tests/db/seed.test.ts`
-- `tests/security/issue-95-series-isolation.test.ts`, `tests/security/issue-96-proxy-routes.test.ts`, `tests/security/issue-99-team-task-mcp.test.ts`
-- `tests/actions/booking-access.test.ts`, `tests/actions/server-actions.test.ts`, `tests/actions/search-scoping.test.ts`, `tests/actions/anonymous-actions.test.ts`
-- `tests/api/routes.test.ts`, `tests/api/mcp-tools.test.ts`, `tests/api/proxy.test.ts`, `tests/client/api-client.test.ts`
-- Helper: `tests/test-utils/mock-fetch-router.ts`
 
 ## Related ADRs
 

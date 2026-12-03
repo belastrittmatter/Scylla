@@ -8,21 +8,16 @@ Teams are the tenant boundary: projects, tasks and the "teammate" relation hang 
 
 ## Entry points
 
-- Service: `src/services/team/team-service.ts` (`TeamService`: `createTeam`, `getTeamById`, `getTeamBySlug`, `resolveTeamId`, `getUserRole`, `isTeamAdminOrOwner`, `isTeamMember`, `listUserTeams`, `addTeamMember`, `removeTeamMember`, `updateMemberRole`, `updateTeam`, `deleteTeam`, `listTeamMembers`). Member rules: `lockAndAuthorizeMemberChange`; error `TeamPermissionError`.
-- Role rule: `hasTeamRole(role, min)` + `ROLE_PRIORITY` in `src/services/team/team-types.ts` (owner 0 > admin 1 > member 2 > viewer 3).
-- Also in `src/services/team/`: `team-helpers.ts`, `team-summaries.ts`, `team-types.ts`.
-- Teammate relation (used by calendar, booking, invites): `UserService.getTeammateIds`, `UserService.areTeammates` in `src/services/user.ts`.
-- REST: `src/app/api/teams/route.ts`, `teams/[id]/route.ts`, `teams/[id]/members/route.ts`, `teams/[id]/members/[userId]/route.ts`.
-- MCP: `create_team`, `get_team`, `update_team`, `delete_team` (`team-crud-tools.ts`); `add_team_member`, `remove_team_member`, `update_team_member_role` (`team-member-tools.ts`); `list_teams` lives in `src/mcp/tools/task-tools.ts`.
-- Pages: `src/app/(auth)/teams/page.tsx`, `teams/[slug]/page.tsx` via `src/lib/team-pages.ts` (`loadTeamSummaries`, `loadTeamForMember`); UI `src/components/teams/`.
+- `src/services/team/team-service.ts` (`TeamService`; member rules in `lockAndAuthorizeMemberChange`).
+- Role rule: `hasTeamRole` / `ROLE_PRIORITY` in `src/services/team/team-types.ts`. Teammate relation: `UserService.areTeammates` in `src/services/user.ts`.
+- Tests to start from: `tests/services/team.test.ts`, `tests/security/issue-99-team-members.test.ts`.
 
 ## Data
 
-| Table         | Notes                                                                                                    |
-| ------------- | -------------------------------------------------------------------------------------------------------- |
-| `team`        | `slug` globally unique; `ownerId` -> `user.id` ON DELETE CASCADE                                         |
-| `team_member` | `role` is plain text (default `member`, no enum/check); unique `(teamId, userId)`; cascades on team/user |
-| `user.role`   | a GLOBAL admin/member flag, unrelated to team roles (only used for room sync)                            |
+Schema: `src/db/schema.ts` (`team`, `team_member`). Not obvious from it:
+
+- `team_member.role` is plain text (default `member`, no enum or check).
+- `user.role` is a GLOBAL admin/member flag, unrelated to team roles (only used for room sync).
 
 ## Invariants
 
@@ -53,14 +48,6 @@ Teams are the tenant boundary: projects, tasks and the "teammate" relation hang 
 - Cascade: deleting a user deletes every team they own, and with it that team's projects, tasks, comments and sessions.
 - Removing someone from a team immediately cuts their calendar visibility (teammate relation).
 - Layering debt: `src/lib/team-pages.ts` imports `@/db`; `src/components/teams/team-roles.ts` and `use-team-members.ts` import runtime values (`TeamRoleSchema`, `ROLE_PRIORITY`) from `@/services/team/team-types`.
-
-## Covering tests
-
-- `tests/services/team.test.ts`, `tests/db/team-project-task.test.ts`
-- `tests/api/teams.test.ts`, `tests/api/mcp-team-crud.test.ts`
-- `tests/security/issue-99-team-members.test.ts`, `tests/security/issue-99-team-task-mcp.test.ts` (role escalation, slugs)
-- `tests/ui/teams-routes.test.ts`, `tests/ui/team-project-ui.test.ts`
-- `tests/actions/task-actions.test.ts` (slug/id collision)
 
 ## Related ADRs
 
