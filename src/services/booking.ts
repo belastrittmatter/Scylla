@@ -29,6 +29,8 @@ export interface CreateBookingPayload {
   eventTypeId?: string;
   organizerUserId: string;
   roomId?: string;
+  /** Used when `roomId` is absent or not in the catalog; uncatalogued emails go to Google as-is. */
+  roomEmail?: string;
   projectId?: string | null;
   startTime: Date | string;
   endTime: Date | string;
@@ -39,9 +41,27 @@ export interface ReschedulePayload {
   startTime?: Date | string;
   endTime?: Date | string;
   roomId?: string;
+  roomEmail?: string;
   projectId?: string | null;
   title?: string;
   description?: string;
+}
+
+/**
+ * Resolves a requested room by id, then by email, and rejects inactive rooms.
+ * Returns null for an email that is not in the catalog (a Google-only resource room).
+ */
+async function findRequestedRoom(roomId?: string, roomEmail?: string) {
+  const room =
+    (roomId ? await RoomService.getRoomById(roomId) : null) ??
+    (roomEmail ? await RoomService.getRoomByEmail(roomEmail) : null);
+  if (roomId && !room && !roomEmail) {
+    throw new Error(`Room with ID ${roomId} not found`);
+  }
+  if (room && !room.isActive) {
+    throw new Error(`Room "${room.name}" is currently inactive`);
+  }
+  return room;
 }
 
 export class BookingService {
@@ -72,19 +92,9 @@ export class BookingService {
     const normalized = normalizeAttendees(payload.attendees);
 
     const [room, organizerToken] = await Promise.all([
-      payload.roomId
-        ? RoomService.getRoomById(payload.roomId)
-        : Promise.resolve(null),
+      findRequestedRoom(payload.roomId, payload.roomEmail),
       getOrganizerToken(payload.organizerUserId),
     ]);
-
-    if (payload.roomId && !room) {
-      throw new Error(`Room with ID ${payload.roomId} not found`);
-    }
-
-    if (room && !room.isActive) {
-      throw new Error(`Room "${room.name}" is currently inactive`);
-    }
 
     if (room && room.capacity && normalized.length > room.capacity) {
       throw new Error(
@@ -92,7 +102,7 @@ export class BookingService {
       );
     }
 
-    const roomEmail = room?.email;
+    const roomEmail = room?.email ?? payload.roomEmail;
 
     const cleanDesc = sanitizeBookingDescription(payload.description);
     let finalDescription = cleanDesc;
@@ -126,7 +136,7 @@ export class BookingService {
           description: finalDescription,
           eventTypeId: payload.eventTypeId,
           organizerUserId: payload.organizerUserId,
-          roomId: payload.roomId,
+          roomId: room?.id,
           projectId: payload.projectId || null,
           startTime: start,
           endTime: end,
@@ -175,10 +185,14 @@ export class BookingService {
       throw new Error("startTime must be before endTime");
     }
 
-    const targetRoomId =
+    let targetRoomId =
       payload.roomId !== undefined ? payload.roomId : existing.roomId;
     let roomEmail: string | undefined;
-    if (targetRoomId) {
+    if (payload.roomId || payload.roomEmail) {
+      const room = await findRequestedRoom(payload.roomId, payload.roomEmail);
+      targetRoomId = room?.id ?? null;
+      roomEmail = room?.email ?? payload.roomEmail;
+    } else if (targetRoomId) {
       const room = await RoomService.getRoomById(targetRoomId);
       if (room) {
         roomEmail = room.email;

@@ -271,7 +271,8 @@ export async function deleteEvent(
     },
   );
 
-  if (!res.ok && res.status !== 404) {
+  // 404/410: the event is already gone, which is what the caller wanted.
+  if (!res.ok && res.status !== 404 && res.status !== 410) {
     const err = await res.text();
     throw new Error(`Google Calendar deleteEvent failed: ${err}`);
   }
