@@ -26,7 +26,7 @@ Schema: `src/db/schema.ts` (`meeting_invite`). Not obvious from it:
 3. Unauthenticated callers only ever receive `toPublicInviteDetails`: no emails (organizer, members, `allowedEmails`, room), no `organizerUserId`, member ids are opaque (`member-<i>`), unregistered members are named "Guest". The book response is only `{id,title,startTime,endTime,meetingUrl,status}`.
 4. Only offered slots can be booked: `bookSlot` recomputes `findInviteSlots` and requires exact start/end, the invite's duration and a future start.
 5. Restricted invites (`isRestricted` with a non-empty allow-list): guest email must be on the list (case-insensitive) else 403.
-6. No double-booking across invites: conflict check and insert run in one transaction under `pg_advisory_xact_lock` on `organizer:<id>` (and `room:<id>`), `lock_timeout` 10s; timeout maps to 409. Back-to-back is allowed.
+6. No double-booking of the organizer or the room across invites (members are not covered, see Gotchas): conflict check and insert run in one transaction under `pg_advisory_xact_lock` on `organizer:<id>` (and `room:<id>`), `lock_timeout` 10s; timeout maps to 409. Back-to-back is allowed.
 7. If the transaction fails after the Google event was created, the event is deleted with the organizer's token.
 8. Availability uses the organizer's Google account (guests have none). The guest's time zone never shifts the organizer's working hours; it only selects the guest's calendar day.
 9. Public bodies are zod-validated; unknown keys (e.g. `organizerUserId`) are stripped. `MeetingInviteError.status` maps to the HTTP code, anything else is a generic 500.

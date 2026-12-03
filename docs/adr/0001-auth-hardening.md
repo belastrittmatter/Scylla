@@ -15,7 +15,7 @@ A static audit (issues #93 to #99, filed 2026-11-09) found the same bug class in
 
 ## Decision
 
-1. Identity comes only from the verified session. `resolveActionUserId()` throws without one, with no fallback; client-supplied `organizerUserId`/`userId` are ignored. The only remaining exception is the test-only `x-user-id` path in `resolveUserId`.
+1. Identity comes only from the verified session. `resolveActionUserId()` throws without one, with no fallback; client-supplied `organizerUserId`/`userId` are ignored. The only remaining exceptions are test-only (`NODE_ENV=test`, no session): the `x-user-id` header and a non-`"me"` explicit id in `resolveUserId`.
 2. One rule per domain, enforced in services and shared by Actions, REST and MCP: `BookingService.canModify`; `TeamService.resolveTeamId` (id before slug) with membership by id only and UUID-shaped slugs rejected; `TaskService.updateTask`/`deleteTask` take an actor and enforce write access via `TaskAccessError`; viewer is read-only (`canMutateTasks`); team role changes happen in one row-locked transaction (`lockAndAuthorizeMemberChange`); project management needs admin/owner; assignees must be team members.
 3. Fail closed and do not leak: not-found vs denied mapping, generic 500s with server-side logging, MCP tools return tool errors when there is no user.
 4. Every fix ships a regression test: `tests/security/issue-<N>-<slug>.test.ts` and `tests/actions/anonymous-actions.test.ts`; sessions are stubbed with `tests/test-utils/mock-session.ts`.
