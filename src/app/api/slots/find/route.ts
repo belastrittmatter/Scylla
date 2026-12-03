@@ -47,6 +47,7 @@ export async function POST(req: Request) {
     const slots = await SchedulerService.findSlots({
       ...parseResult.data,
       attendees: requested,
+      callerUserId: callerId,
       accountRecord: googleAccount,
     });
     return Response.json(slots, { status: 200 });

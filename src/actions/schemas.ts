@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { timeZoneSchema } from "@/lib/validations/meeting-invite";
 
 export const RoomFilterSchema = z
   .object({
@@ -21,7 +22,7 @@ export const FindSlotsParamsSchema = z
     roomId: z.string().optional(),
     beforeBuffer: z.number().int().nonnegative().optional(),
     afterBuffer: z.number().int().nonnegative().optional(),
-    timeZone: z.string().optional(),
+    timeZone: timeZoneSchema.optional(),
   })
   .refine(
     (data) => {

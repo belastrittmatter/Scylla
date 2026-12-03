@@ -20,7 +20,10 @@ export interface FindSlotsParams {
   roomId?: string;
   beforeBuffer?: number;
   afterBuffer?: number;
+  /** Zone for date-only startDate/endDate; else the caller's saved zone, else Asia/Ho_Chi_Minh. */
   timeZone?: string;
+  /** Caller whose saved schedule zone sets the window when no timeZone is passed. */
+  callerUserId?: string;
   /** Caller's own Google credentials; without them Google free/busy is skipped. */
   accessToken?: string;
   accountRecord?: typeof account.$inferSelect;
@@ -108,6 +111,38 @@ function getZonedParts(
       minutes: date.getHours() * 60 + date.getMinutes(),
     };
   }
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Midnight of a YYYY-MM-DD date in `timeZone`; other inputs are taken as instants. */
+function windowBound(value: Date | string, timeZone: string): Date {
+  if (typeof value !== "string" || !DATE_ONLY.test(value)) {
+    return new Date(value);
+  }
+  const utcMidnight = Date.parse(`${value}T00:00:00Z`);
+  const offsetAt = (ms: number) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+        second: "numeric",
+      })
+        .formatToParts(new Date(ms))
+        .map((x) => [x.type, Number(x.value)]),
+    );
+    return (
+      Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - ms
+    );
+  };
+  // Second pass corrects for a DST change between UTC midnight and local midnight.
+  const guess = utcMidnight - offsetAt(utcMidnight);
+  return new Date(utcMidnight - offsetAt(guess));
 }
 
 function parseTimeToMinutes(timeStr: string): number {
@@ -249,8 +284,12 @@ export class SchedulerService {
       durationMinutes = 30;
     }
 
-    const startWindow = new Date(params.startDate);
-    const endWindow = new Date(params.endDate);
+    const callerZone = params.callerUserId
+      ? (await this.getUserSchedule(params.callerUserId)).timeZone
+      : "Asia/Ho_Chi_Minh";
+    const windowZone = params.timeZone || callerZone;
+    const startWindow = windowBound(params.startDate, windowZone);
+    const endWindow = windowBound(params.endDate, windowZone);
 
     if (startWindow >= endWindow) {
       return [];
@@ -295,9 +334,8 @@ export class SchedulerService {
               userId: dbUser.id,
               schedule: {
                 email: resolvedEmail,
-                // An explicit caller zone wins, then the saved schedule zone.
-                timeZone:
-                  params.timeZone || scheds[0].timeZone || "Asia/Ho_Chi_Minh",
+                // Working hours are in the attendee's own zone, never the caller's.
+                timeZone: scheds[0].timeZone || "Asia/Ho_Chi_Minh",
                 workingHours: scheds[0].workingHours || DEFAULT_WORKING_HOURS,
               },
             };
@@ -309,7 +347,7 @@ export class SchedulerService {
           userId: dbUser?.id || null,
           schedule: {
             email: resolvedEmail,
-            timeZone: params.timeZone || "Asia/Ho_Chi_Minh",
+            timeZone: "Asia/Ho_Chi_Minh",
             workingHours: DEFAULT_WORKING_HOURS,
           },
         };
