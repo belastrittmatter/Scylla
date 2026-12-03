@@ -14,6 +14,11 @@ import { TaskDrawerForm } from "./task-drawer-form";
 import { TaskDrawerHeader } from "./task-drawer-header";
 import { TaskCommentSection } from "./task-comment-section";
 import { TaskDrawerDeleteButton } from "./task-drawer-delete-button";
+import {
+  TaskDrawerParentLink,
+  TaskDrawerSubTasks,
+  type SubTaskActions,
+} from "./task-drawer-sub-tasks";
 import type {
   TaskItem,
   TaskPriority,
@@ -32,6 +37,8 @@ interface TaskDrawerProps {
   onDeleteTask?: () => Promise<boolean>;
   /** Viewers: fields disabled, no save or comment input. */
   readOnly?: boolean;
+  /** Enables the parent breadcrumb and the Sub-tasks section. */
+  subTaskActions?: SubTaskActions;
 }
 
 export function TaskDrawer({ task, isOpen, ...props }: TaskDrawerProps) {
@@ -50,6 +57,7 @@ function TaskDrawerInner({
   onSaveTask,
   onDeleteTask,
   readOnly,
+  subTaskActions,
 }: TaskDrawerProps & { task: TaskItem }) {
   const isDraft = task.id.startsWith("draft-");
   const [title, setTitle] = React.useState(task.title);
@@ -128,6 +136,12 @@ function TaskDrawerInner({
       >
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
           <TaskDrawerHeader isDraft={isDraft} />
+          {subTaskActions && (
+            <TaskDrawerParentLink
+              task={task}
+              onOpenTask={subTaskActions.onOpenTask}
+            />
+          )}
 
           <fieldset disabled={readOnly} className="contents">
             <TaskDrawerForm
@@ -150,6 +164,15 @@ function TaskDrawerInner({
               onEstimatedMinutesChange={setEstimatedMinutes}
             />
           </fieldset>
+
+          {/* One nesting level: sub-tasks cannot have their own. */}
+          {!isDraft && subTaskActions && !task.parentTaskId && (
+            <TaskDrawerSubTasks
+              task={task}
+              readOnly={readOnly}
+              {...subTaskActions}
+            />
+          )}
 
           {!isDraft && (
             <TaskCommentSection taskId={task.id} readOnly={readOnly} />
