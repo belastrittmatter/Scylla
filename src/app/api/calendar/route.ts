@@ -273,14 +273,14 @@ export async function GET(req: Request) {
             continue;
           }
 
-          if (!ge.start?.dateTime || !ge.end?.dateTime) continue;
-
-          // Filter out working location status events and transparent all-day events
-          if (isOfficeOrWorkingLocation(ge.summary, ge.eventType)) continue;
-          if (ge.transparency === "transparent" && ge.isAllDay) continue;
-
           seenEventIds.add(ge.id);
           seenEventIds.add(`gcal-${ge.id}`);
+
+          if (!ge.start?.dateTime || !ge.end?.dateTime) continue;
+
+          // Display-only filters: these ids are already seen, so the reconciler keeps their bookings
+          if (isOfficeOrWorkingLocation(ge.summary, ge.eventType)) continue;
+          if (ge.transparency === "transparent" && ge.isAllDay) continue;
 
           unifiedEvents.push({
             id: `gcal-${ge.id}`,

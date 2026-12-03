@@ -28,14 +28,14 @@ export async function listEvents(
     ? await refreshAccountToken(options.accountRecord)
     : await getAccessToken(options?.accessToken);
 
+  // Throw instead of returning []: callers would read an empty list as "every event was deleted".
   if (!token) {
-    console.warn(
-      "Google Calendar API access token not available for listEvents",
+    throw new Error(
+      "Google Calendar API access token is required for listEvents",
     );
-    return [];
   }
 
-  const fetchEvents = async (authToken: string) => {
+  const fetchEvents = async (authToken: string, pageToken?: string) => {
     const url = new URL(
       `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`,
     );
@@ -52,6 +52,9 @@ export async function listEvents(
     if (options?.showDeleted) {
       url.searchParams.set("showDeleted", "true");
     }
+    if (pageToken) {
+      url.searchParams.set("pageToken", pageToken);
+    }
 
     return fetchWithMock(url.toString(), {
       headers: {
@@ -62,27 +65,36 @@ export async function listEvents(
   };
 
   try {
-    let res = await fetchEvents(token);
+    const items: Array<Record<string, unknown>> = [];
+    let pageToken: string | undefined;
+    do {
+      let res = await fetchEvents(token, pageToken);
 
-    // If token expired (401) and we have an accountRecord with refreshToken, attempt refresh and retry once
-    if (res.status === 401 && options?.accountRecord?.refreshToken) {
-      const refreshedToken = await refreshAccountToken({
-        ...options.accountRecord,
-        accessTokenExpiresAt: new Date(0), // force token refresh
-      });
-      if (refreshedToken && refreshedToken !== token) {
-        token = refreshedToken;
-        res = await fetchEvents(token);
+      // If token expired (401) and we have an accountRecord with refreshToken, attempt refresh and retry once
+      if (res.status === 401 && options?.accountRecord?.refreshToken) {
+        const refreshedToken = await refreshAccountToken({
+          ...options.accountRecord,
+          accessTokenExpiresAt: new Date(0), // force token refresh
+        });
+        if (refreshedToken && refreshedToken !== token) {
+          token = refreshedToken;
+          res = await fetchEvents(token, pageToken);
+        }
       }
-    }
 
-    if (!res.ok) {
-      console.warn("Google Calendar listEvents failed:", await res.text());
-      return [];
-    }
+      if (!res.ok) {
+        throw new Error(
+          `Google Calendar listEvents failed: ${await res.text()}`,
+        );
+      }
 
-    const data = await res.json();
-    const items = (data.items || []) as Array<Record<string, unknown>>;
+      const data = (await res.json()) as {
+        items?: Array<Record<string, unknown>>;
+        nextPageToken?: string;
+      };
+      items.push(...(data.items || []));
+      pageToken = data.nextPageToken;
+    } while (pageToken);
 
     return items.map((item) => {
       const startObj = item.start as
@@ -138,6 +150,6 @@ export async function listEvents(
     });
   } catch (err) {
     console.warn("Error calling Google Calendar listEvents:", err);
-    return [];
+    throw err;
   }
 }
