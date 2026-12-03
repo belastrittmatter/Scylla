@@ -185,12 +185,12 @@ describe("Issue #97 Calendar Sync Resilience", () => {
   });
 
   test("C4: GoogleCalendarService.listEvents paginates across multiple pages", async () => {
-    let callCount = 0;
+    const pageTokens: Array<string | null> = [];
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
-      callCount++;
       const pageToken = url.searchParams.get("pageToken");
+      pageTokens.push(pageToken);
 
       if (!pageToken) {
         return new Response(
@@ -215,7 +215,7 @@ describe("Issue #97 Calendar Sync Resilience", () => {
         accessToken: "valid-token",
       });
 
-      expect(callCount).toBe(2);
+      expect(pageTokens).toEqual([null, "page_2_token"]);
       expect(events.length).toBe(2);
       expect(events.map((e) => e.id)).toEqual(["event-page-1", "event-page-2"]);
     } finally {

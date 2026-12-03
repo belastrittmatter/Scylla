@@ -96,13 +96,27 @@ export function registerAgendaTools(server: McpServer, ctx: McpToolContext) {
         startOfDay.getTime() + (days || 1) * 24 * 60 * 60 * 1000 - 1,
       );
 
-      const events = await GoogleCalendarService.listEvents("primary", {
-        accessToken: token,
-        timeMin: startOfDay,
-        timeMax: endOfDay,
-        singleEvents: true,
-        orderBy: "startTime",
-      });
+      let events: Awaited<ReturnType<typeof GoogleCalendarService.listEvents>>;
+      try {
+        events = await GoogleCalendarService.listEvents("primary", {
+          accessToken: token,
+          timeMin: startOfDay,
+          timeMax: endOfDay,
+          singleEvents: true,
+          orderBy: "startTime",
+        });
+      } catch (err) {
+        console.warn("get_my_agenda: listEvents failed:", err);
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: "Error: could not fetch Google Calendar. Try again or reconnect your Google account.",
+            },
+          ],
+        };
+      }
 
       const mappedEvents = events.map((e) => {
         const startObj =

@@ -3,6 +3,9 @@ import type { CalendarEventResult } from "./types";
 import { refreshAccountToken, getAccessToken } from "./tokens";
 import { fetchWithMock } from "./transport";
 
+// A partial list is never returned: the reconciler would cancel bookings on unfetched pages.
+const MAX_PAGES = 50;
+
 /**
  * Lists events from Google Calendar.
  */
@@ -67,7 +70,18 @@ export async function listEvents(
   try {
     const items: Array<Record<string, unknown>> = [];
     let pageToken: string | undefined;
+    const seenTokens = new Set<string>();
+    let pages = 0;
     do {
+      if (pageToken) {
+        if (seenTokens.has(pageToken) || pages >= MAX_PAGES) {
+          throw new Error(
+            `Google Calendar listEvents pagination aborted after ${pages} pages`,
+          );
+        }
+        seenTokens.add(pageToken);
+      }
+      pages++;
       let res = await fetchEvents(token, pageToken);
 
       // If token expired (401) and we have an accountRecord with refreshToken, attempt refresh and retry once
@@ -83,8 +97,12 @@ export async function listEvents(
       }
 
       if (!res.ok) {
+        console.warn(
+          "Google Calendar listEvents error body:",
+          await res.text(),
+        );
         throw new Error(
-          `Google Calendar listEvents failed: ${await res.text()}`,
+          `Google Calendar listEvents failed with HTTP ${res.status}`,
         );
       }
 
