@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { isProgressComplete, progressLabel } from "./sub-task-progress";
 import { StatusIcon } from "./task-status-icon";
 import { useTaskTree } from "./task-tree-context";
+import { isPendingTask } from "./task-utils";
 import { TASK_FORM_STATUSES } from "./task-types";
 import type { TaskItem, TaskStatus } from "./task-types";
 
@@ -21,7 +22,6 @@ export interface SubTaskActions {
 
 const isResolved = (t: TaskItem) =>
   t.status === "done" || t.status === "cancelled";
-const isPending = (t: TaskItem) => t.id.startsWith("pending-");
 const statusLabel = (s: string) =>
   TASK_FORM_STATUSES.find((x) => x.value === s)?.label ?? s;
 
@@ -82,7 +82,10 @@ export function TaskDrawerSubTasks({
     const title = draft.trim();
     if (!title) return;
     setDraft("");
-    void onAddSubTask(task, title).then((ok) => !ok && setDraft(title));
+    // On failure, give the title back only if the user has not typed a new one meanwhile.
+    void onAddSubTask(task, title).then(
+      (ok) => !ok && setDraft((cur) => (cur === "" ? title : cur)),
+    );
   };
 
   return (
@@ -124,13 +127,13 @@ export function TaskDrawerSubTasks({
             >
               <Checkbox
                 checked={isResolved(sub)}
-                disabled={readOnly || isPending(sub)}
+                disabled={readOnly || isPendingTask(sub)}
                 onCheckedChange={(on) => toggle(sub, on)}
                 aria-label={`Mark "${sub.title}" as ${isResolved(sub) ? "not done" : "done"}`}
               />
               <button
                 type="button"
-                disabled={isPending(sub)}
+                disabled={isPendingTask(sub)}
                 onClick={() => onOpenTask(sub)}
                 className={cn(
                   "min-w-0 flex-1 truncate rounded-sm text-left text-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60",

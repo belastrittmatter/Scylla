@@ -248,6 +248,10 @@ export function buildTaskSavePayload(item: TaskItem): Omit<
 }
 
 /** Undo a partial optimistic delete: bring `failedIds` back, keep everything else as it is now. */
+/** Optimistic sub-task row whose create request is still in flight (no real id yet). */
+export const isPendingTask = (t: Pick<TaskItem, "id">) =>
+  t.id.startsWith("pending-");
+
 export function restoreFailedTasks(
   current: TaskItem[],
   snapshot: TaskItem[],

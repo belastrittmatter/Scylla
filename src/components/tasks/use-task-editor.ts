@@ -5,7 +5,11 @@ import { toast } from "sonner";
 import { updateTaskAction, createTaskAction } from "@/actions";
 import { getPersonInitials } from "@/lib/format-person-name";
 import { withStatus } from "./task-move";
-import { buildTaskSavePayload, createDraftTask } from "./task-utils";
+import {
+  buildTaskSavePayload,
+  createDraftTask,
+  isPendingTask,
+} from "./task-utils";
 import type {
   Project,
   TaskDraftDates,
@@ -63,6 +67,8 @@ export function useTaskEditor({
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
 
   const openTask = React.useCallback((task: TaskItem) => {
+    // Its temporary id would make save/comment/delete fail; it opens once the create resolves.
+    if (isPendingTask(task)) return;
     setSelectedTask(task);
     setIsDrawerOpen(true);
   }, []);

@@ -5,7 +5,11 @@ import { ChevronRight, CornerDownRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SubTaskProgressChip, progressLabel } from "./sub-task-progress";
 import { StatusIcon } from "./task-status-icon";
+import { TASK_FORM_STATUSES } from "./task-types";
 import type { TaskItem, TaskStatus } from "./task-types";
+
+const statusLabel = (s: string) =>
+  TASK_FORM_STATUSES.find((x) => x.value === s)?.label ?? s;
 
 const isResolved = (t: TaskItem) =>
   t.status === "done" || t.status === "cancelled";
@@ -112,6 +116,7 @@ export function SubTaskInlineList({
             className="-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
           >
             <StatusIcon status={s.status as TaskStatus} />
+            <span className="sr-only">{statusLabel(s.status)}:</span>
             <span
               className={cn(
                 "truncate",

@@ -23,7 +23,8 @@ export function useTaskBoardState(
     const previous = tasks;
     setTasks(moveTaskInList(tasks, taskId, status, beforeTaskId));
     const rollback = (message?: string) => {
-      setTasks(previous);
+      // Only undo this move; rows added or changed meanwhile (e.g. a new sub-task) survive.
+      setTasks((cur) => restoreFailedTasks(cur, previous, new Set([taskId])));
       toast.error(message ?? "Failed to move task");
     };
     updateTaskStatusAction(taskId, status)

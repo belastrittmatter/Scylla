@@ -142,6 +142,18 @@ export function splitSubTasks(tasks: TaskItem[]): {
   return { roots, childrenOf };
 }
 
+/** Ids a group's "select all" covers: its rows plus the sub-task rows nested under them. */
+export function groupRowIds(
+  roots: TaskItem[],
+  childrenOf: ReadonlyMap<string, TaskItem[]>,
+  include: (t: TaskItem) => boolean,
+): string[] {
+  return roots
+    .flatMap((t) => [t, ...(childrenOf.get(t.id) ?? [])])
+    .filter(include)
+    .map((t) => t.id);
+}
+
 /** Recomputes each parent's sub-task progress from the list, so optimistic moves/deletes stay in sync. */
 export function withSubTaskProgress(tasks: TaskItem[]): TaskItem[] {
   const progress = new Map<string, { total: number; resolved: number }>();

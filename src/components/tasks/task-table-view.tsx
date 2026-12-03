@@ -9,7 +9,11 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { TaskBulkActionBar } from "./task-bulk-action-bar";
 import { TaskTableRow } from "./task-table-row";
-import { groupTasksForList, splitSubTasks } from "./task-selectors";
+import {
+  groupRowIds,
+  groupTasksForList,
+  splitSubTasks,
+} from "./task-selectors";
 import type { TaskItem, TaskStatus } from "./task-types";
 
 interface TaskTableViewProps {
@@ -97,15 +101,16 @@ export function TaskTableView({
         <TableBody>
           {groups.map((g) => {
             const isOpen = !collapsed.has(g.id);
+            const groupIds = groupRowIds(g.tasks, childrenOf, selectable);
             return (
               <React.Fragment key={g.id}>
                 <TableRow className="group/row bg-muted/50 hover:bg-muted/50">
                   <TableCell colSpan={columnCount} className="py-1">
                     <div className="flex items-center gap-2">
-                      {g.tasks.some(selectable) && (
+                      {groupIds.length > 0 && (
                         <GroupCheckbox
                           label={g.label}
-                          ids={g.tasks.filter(selectable).map((t) => t.id)}
+                          ids={groupIds}
                           selected={selected}
                           anySelected={selected.size > 0}
                           onToggle={toggleTasks}
