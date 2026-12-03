@@ -3,7 +3,7 @@ import {
   GoogleCalendarService,
   type ResourceRoom,
 } from "@/services/google-calendar";
-import { db, meetingRoom } from "@/db";
+import { RoomService } from "@/services/rooms";
 import { listMeetingRoomsSchema } from "../schemas";
 import type { McpToolContext } from "../types";
 import { verifyScope } from "./auth-helpers";
@@ -38,7 +38,7 @@ export function registerRoomsTools(server: McpServer, ctx: McpToolContext) {
             );
             return [] as ResourceRoom[];
           }),
-        db.select().from(meetingRoom),
+        RoomService.listCatalogRooms(),
       ]);
 
       // Merge DB rooms and Google Calendar resource rooms

@@ -1,6 +1,6 @@
 # Task
 
-Code paths: `src/services/task/**` `src/services/task-seed.ts` `src/app/api/tasks/**` `src/app/(auth)/tasks/**` `src/actions/task-actions.ts` `src/actions/task-action-types.ts` `src/components/tasks/**` `src/components/mcp-ui/task-board-*.ts*` `src/mcp/tools/task-*.ts` `src/db/schema.ts`
+Code paths: `src/services/task/**` `src/lib/domain/task-permissions.ts` `src/services/task-seed.ts` `src/app/api/tasks/**` `src/app/(auth)/tasks/**` `src/actions/task-actions.ts` `src/actions/task-action-types.ts` `src/components/tasks/**` `src/components/mcp-ui/task-board-*.ts*` `src/mcp/tools/task-*.ts` `src/db/schema.ts`
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Team-scoped work items with status, priority, assignee, optional start date (nev
 
 ## Entry points
 
-- `src/services/task/task-service.ts` (`TaskService`; write rule in `task-permissions.ts`).
+- `src/services/task/task-service.ts` (`TaskService`); write rule `canMutateTasks` in `src/lib/domain/task-permissions.ts`.
 - MCP: `src/mcp/tools/task-tools.ts`, `task-crud-tools.ts`. UI: `src/components/tasks/task-dashboard.tsx`.
 - Tests to start from: `tests/services/task.test.ts`, `tests/api/tasks.test.ts`, `tests/security/issue-99-team-task-mcp.test.ts`.
 
@@ -48,7 +48,7 @@ Schema: `src/db/schema.ts` (`task`, `task_comment`, `task_time_session`). Not ob
 - Status changes are not transactional (session started/stopped before the row update). `reorderTaskPositions` has no callers.
 - Cascades: deleting a project deletes its tasks; deleting a user deletes every task they created.
 - `TaskUser.role` is the user's GLOBAL role; team roles come from `WorkspaceData.teamMembers` (with a synthetic owner row).
-- Reverse layering debt: `task-workspace-service.ts` and `task-tools.ts` import timestamp helpers from `@/components/tasks/task-utils`; `task-selectors.ts` imports `canMutateTasks` from `@/services/task/task-permissions` at runtime; `task-tools.ts` imports `@/db`.
+- Reverse layering debt: `task-workspace-service.ts` and `task-tools.ts` import timestamp helpers from `@/components/tasks/task-utils`; `task-tools.ts` imports `@/db` (in `LAYER_ALLOWLIST`, fixed in Phase D).
 - REST `GET /api/tasks` casts `status`/`priority` filters without validating.
 
 ## Related ADRs

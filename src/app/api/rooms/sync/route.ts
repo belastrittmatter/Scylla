@@ -1,6 +1,4 @@
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { user } from "@/db/schema";
+import { UserService } from "@/services/user";
 import { resolveUserId } from "@/services/api-utils";
 import { RoomService } from "@/services/rooms";
 
@@ -20,10 +18,7 @@ export async function POST(req?: Request) {
     );
   }
 
-  const userRecord = await db.query.user.findFirst({
-    where: eq(user.id, callerId),
-    columns: { role: true },
-  });
+  const userRecord = await UserService.getUserById(callerId);
 
   if (userRecord?.role !== "admin") {
     return Response.json(

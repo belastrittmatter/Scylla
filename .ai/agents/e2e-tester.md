@@ -10,4 +10,4 @@ You are an E2E test executor for Scylla. You receive test specs/scenarios and ex
 
 ## Verification Command
 
-Run the suites relevant to the scenario using the CI test split in `AGENTS.md`. Bare `bun test` also runs suites CI skips.
+Run `bun run check` and, for DB-backed scenarios, `bun run check:db` (see `AGENTS.md`). Bare `bun test` also runs suites CI skips.

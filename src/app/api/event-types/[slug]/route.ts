@@ -1,12 +1,18 @@
 import { SchedulerService } from "@/services/scheduler";
 import { UserService } from "@/services/user";
+import { resolveUserId } from "@/services/api-utils";
 
 interface RouteParams {
   params: Promise<{ slug: string }> | { slug: string };
 }
 
-export async function GET(_req: Request, context: RouteParams) {
+export async function GET(req: Request, context: RouteParams) {
   try {
+    const userId = await resolveUserId(req);
+    if (!userId) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { slug } = await context.params;
     if (!slug) {
       return Response.json({ error: "Slug is required" }, { status: 400 });

@@ -1,8 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { GoogleCalendarService } from "@/services/google-calendar";
 import { RoomService } from "@/services/rooms";
-import { db, booking } from "@/db";
-import { eq } from "drizzle-orm";
+import {
+  markBookingCancelled,
+  recordExternalBooking,
+  updateBookingSchedule,
+} from "@/services/booking/booking-record-service";
 import { BookingQueryService } from "@/services/booking/booking-query-service";
 import { BookingService } from "@/services/booking";
 import {
@@ -184,7 +187,7 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
             ),
           );
           const resolvedRoomId: string | null = byId?.id ?? byEmail?.id ?? null;
-          await db.insert(booking).values({
+          await recordExternalBooking({
             organizerUserId: ctx.userId,
             title: meetingSummary,
             description: cleanDescription || null,
@@ -295,19 +298,12 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
 
       // Also update DB booking record if found
       try {
-        const updateValues: Record<string, unknown> = {
-          startTime: new Date(newStart),
-          endTime: new Date(newEnd),
-          updatedAt: new Date(),
-        };
-        if (finalProjectId !== undefined) {
-          updateValues.projectId = finalProjectId;
-        }
         if (existing) {
-          await db
-            .update(booking)
-            .set(updateValues)
-            .where(eq(booking.id, existing.id));
+          await updateBookingSchedule(existing.id, {
+            startTime: new Date(newStart),
+            endTime: new Date(newEnd),
+            projectId: finalProjectId,
+          });
         }
       } catch (dbErr) {
         console.warn("Could not sync reschedule to DB:", dbErr);
@@ -378,10 +374,7 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
       // Update DB record status if present
       try {
         if (existing) {
-          await db
-            .update(booking)
-            .set({ status: "cancelled", updatedAt: new Date() })
-            .where(eq(booking.id, existing.id));
+          await markBookingCancelled(existing.id);
         }
       } catch (dbErr) {
         console.warn("Could not sync cancellation to DB:", dbErr);

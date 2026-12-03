@@ -1,8 +1,6 @@
 import { SchedulerService } from "@/services/scheduler";
 import { resolveUserId } from "@/services/api-utils";
-import { db } from "@/db";
-import { eventType, teamMember } from "@/db/schema";
-import { eq, and, inArray, or, isNull, asc } from "drizzle-orm";
+import { UserService } from "@/services/user";
 
 export async function GET(req: Request) {
   try {
@@ -16,36 +14,16 @@ export async function GET(req: Request) {
 
     let targetUserId = callerId;
     if (requestedUserId && requestedUserId !== callerId) {
-      const callerTeams = await db
-        .select({ teamId: teamMember.teamId })
-        .from(teamMember)
-        .where(eq(teamMember.userId, callerId));
-      const teamIds = callerTeams.map((t) => t.teamId);
-      if (teamIds.length === 0) {
-        return Response.json({ error: "Access denied" }, { status: 403 });
-      }
-      const shared = await db
-        .select({ id: teamMember.id })
-        .from(teamMember)
-        .where(
-          and(
-            eq(teamMember.userId, requestedUserId),
-            inArray(teamMember.teamId, teamIds),
-          ),
-        )
-        .limit(1);
-      if (shared.length === 0) {
+      const teammateIds = await UserService.getTeammateIds(callerId);
+      if (!teammateIds.includes(requestedUserId)) {
         return Response.json({ error: "Access denied" }, { status: 403 });
       }
       targetUserId = requestedUserId;
     }
 
     // Return target user's custom event types along with default system templates (null userId)
-    const items = await db
-      .select()
-      .from(eventType)
-      .where(or(eq(eventType.userId, targetUserId), isNull(eventType.userId)))
-      .orderBy(asc(eventType.duration), asc(eventType.name));
+    const items =
+      await SchedulerService.getEventTypesWithDefaults(targetUserId);
 
     return Response.json(items, { status: 200 });
   } catch (err) {

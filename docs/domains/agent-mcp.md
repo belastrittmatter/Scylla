@@ -56,7 +56,7 @@ Schema: `src/db/schema.ts`. MCP OAuth tables come from better-auth's `mcp()` plu
 - `/api/mcp`, `/api/agents/*` and `/.well-known/*` are not in the proxy's `PROTECTED_API_PREFIXES`; auth is entirely in the handlers.
 - Consent must use the dedicated `createAuthClient({ disableDefaultFetchPlugins: true, plugins: [oauthProviderClient()] })` in `use-consent-form.ts`; hand-rolled `fetch` loses the signed `oauth_query` ("missing oauth query"). The global `authClient` must keep its default fetch plugins.
 - After editing `src/components/mcp-ui/**` run `bun run build:mcp-ui` and commit `src/utils/mcp-ui-bundle.json`; otherwise production serves the old UI. `bun run build` also rewrites it (revert the drift).
-- Tests and `scripts/test-mcp-tools.ts` read the SDK's private `_registeredTools`. `task-tools.ts` (about 1,000 lines) and `booking-tools.ts` import `@/db` directly (layer-rule debt).
+- Tests and `scripts/test-mcp-tools.ts` read the SDK's private `_registeredTools`. `task-tools.ts` (about 1,000 lines) and `schedule-tools.ts` still import `@/db` directly (layer-rule debt, in `LAYER_ALLOWLIST`). Other tools go through services; `booking-tools.ts` mirrors bookings via `src/services/booking/booking-record-service.ts`.
 
 ## Related ADRs
 

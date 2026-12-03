@@ -227,7 +227,7 @@ export class UserService {
     const records = await db
       .select()
       .from(user)
-      .where(eq(user.email, email.trim().toLowerCase()))
+      .where(eq(sql`lower(${user.email})`, email.trim().toLowerCase()))
       .limit(1);
     return records[0] || null;
   }

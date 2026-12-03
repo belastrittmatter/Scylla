@@ -138,6 +138,13 @@ export class RoomService {
   }
 
   /**
+   * Every room in the local catalog (unfiltered, unordered), without calling Google.
+   */
+  public static async listCatalogRooms(): Promise<MeetingRoom[]> {
+    return db.select().from(meetingRoom);
+  }
+
+  /**
    * Lookup a room by its database ID.
    */
   public static async getRoomById(id: string): Promise<MeetingRoom | null> {

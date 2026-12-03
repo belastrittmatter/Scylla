@@ -3,9 +3,8 @@ import { RoomService } from "@/services/rooms";
 import { TeamService } from "@/services/team/team-service";
 import { CreateBookingPayloadSchema } from "@/actions/schemas";
 import { auth } from "@/lib/auth";
-import { db } from "@/db";
-import { project, eventType } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { ProjectService } from "@/services/project/project-service";
+import { SchedulerService } from "@/services/scheduler";
 
 export async function POST(req: Request) {
   try {
@@ -51,9 +50,7 @@ export async function POST(req: Request) {
     }
 
     if (data.projectId) {
-      const proj = await db.query.project.findFirst({
-        where: eq(project.id, data.projectId),
-      });
+      const proj = await ProjectService.getProjectById(data.projectId);
       if (!proj) {
         return Response.json(
           { error: `Project with id "${data.projectId}" not found` },
@@ -83,9 +80,7 @@ export async function POST(req: Request) {
     }
 
     if (data.eventTypeId) {
-      const et = await db.query.eventType.findFirst({
-        where: eq(eventType.id, data.eventTypeId),
-      });
+      const et = await SchedulerService.getEventTypeById(data.eventTypeId);
       if (!et) {
         return Response.json(
           { error: `Event type with id "${data.eventTypeId}" not found` },

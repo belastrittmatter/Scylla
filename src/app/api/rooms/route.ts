@@ -1,8 +1,6 @@
 import { RoomService, type RoomFilter } from "@/services/rooms";
 import { resolveUserId } from "@/services/api-utils";
-import { db } from "@/db";
-import { account } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { getGoogleAccessOptions } from "@/services/google-account";
 
 export async function GET(req: Request) {
   try {
@@ -41,17 +39,10 @@ export async function GET(req: Request) {
       building,
     };
 
-    const accounts = await db
-      .select()
-      .from(account)
-      .where(eq(account.userId, callerId));
-    const googleAccount =
-      accounts.find((a) => a.providerId === "google") || null;
-
-    const rooms = await RoomService.listRooms(filter, {
-      accountRecord: googleAccount || undefined,
-      accessToken: googleAccount?.accessToken || undefined,
-    });
+    const rooms = await RoomService.listRooms(
+      filter,
+      await getGoogleAccessOptions(callerId),
+    );
     return Response.json(rooms, { status: 200 });
   } catch (err) {
     console.error("GET /api/rooms failed:", err);

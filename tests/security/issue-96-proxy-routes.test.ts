@@ -23,6 +23,7 @@ import {
 import { GET as getRoomsHandler } from "@/app/api/rooms/route";
 import { GET as getCalendarHandler } from "@/app/api/calendar/route";
 import { db } from "@/db";
+import { seedDatabase } from "@/db/seed";
 import { booking, eventType, team, teamMember, user } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { UserService } from "@/services/user";
@@ -30,6 +31,11 @@ import { GoogleCalendarService } from "@/services/google-calendar";
 import { SchedulerService } from "@/services/scheduler";
 
 describe("Security Issue #96: Proxy and Route Session Hardening", () => {
+  // Callers use the seeded usr_alex_rivera; idempotent upsert, so no cleanup.
+  beforeAll(async () => {
+    await seedDatabase();
+  });
+
   it("proxy blocks forged session cookie on protected API routes with 401", async () => {
     const req = new NextRequest("http://localhost:3000/api/bookings", {
       headers: {

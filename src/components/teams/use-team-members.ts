@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { TeamMemberItem } from "@/hooks/use-teams";
-import { ROLE_PRIORITY, type TeamRole } from "@/services/team/team-types";
+import { ROLE_PRIORITY, type TeamRole } from "@/lib/domain/team-roles";
 
 const byRole = (a: TeamMemberItem, b: TeamMemberItem) =>
   ROLE_PRIORITY[a.role] - ROLE_PRIORITY[b.role];

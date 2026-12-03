@@ -1,9 +1,8 @@
 import { TeamService } from "@/services/team/team-service";
+import { UserService } from "@/services/user";
 import { ProjectService } from "@/services/project/project-service";
 import { hasTeamRole, type TeamWithMembers } from "@/services/team/team-types";
 import type { Project } from "@/db/schema";
-import { db, user } from "@/db";
-import { eq } from "drizzle-orm";
 import type { McpToolContext } from "../types";
 
 export async function resolveTeamAndVerifyAccess(
@@ -59,23 +58,17 @@ export async function resolveUserId(
   if (!trimmed) return null;
   if (trimmed.toLowerCase() === "me") return currentUserId;
 
-  const existingUser = await db.query.user.findFirst({
-    where: eq(user.id, trimmed),
-  });
+  const existingUser = await UserService.getUserById(trimmed);
   if (existingUser) return existingUser.id;
 
   const emailOrName = await ctx.resolveAttendeeEmail(trimmed);
   if (emailOrName) {
-    const foundUser = await db.query.user.findFirst({
-      where: eq(user.email, emailOrName),
-    });
+    const foundUser = await UserService.getUserByEmail(emailOrName);
     if (foundUser) return foundUser.id;
   }
 
   if (emailOrName !== trimmed) {
-    const foundByEmail = await db.query.user.findFirst({
-      where: eq(user.email, trimmed),
-    });
+    const foundByEmail = await UserService.getUserByEmail(trimmed);
     if (foundByEmail) return foundByEmail.id;
   }
 
