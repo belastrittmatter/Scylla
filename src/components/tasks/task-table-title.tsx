@@ -46,7 +46,7 @@ export function TaskTableTitle({
           className="size-3.5 shrink-0 text-muted-foreground/60"
         />
       )}
-      {/* Real button for keyboard access; its click bubbles to the row handler. */}
+      {/* Real button for keyboard access; part of the row surface, so its click bubbles to the row. */}
       <button
         type="button"
         className={cn(

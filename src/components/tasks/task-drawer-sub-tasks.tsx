@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { toast } from "sonner";
 import { CornerLeftUp, ListTree, Plus } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -9,9 +8,9 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { isProgressComplete, progressLabel } from "./sub-task-progress";
 import { StatusIcon } from "./task-status-icon";
+import { isResolved, statusLabel, toggleSubTask } from "./sub-task-controls";
 import { useTaskTree } from "./task-tree-context";
 import { isPendingTask } from "./task-utils";
-import { TASK_FORM_STATUSES } from "./task-types";
 import type { TaskItem, TaskStatus } from "./task-types";
 
 export interface SubTaskActions {
@@ -19,11 +18,6 @@ export interface SubTaskActions {
   onMoveTask: (taskId: string, status: TaskStatus) => void;
   onAddSubTask: (parent: TaskItem, title: string) => Promise<boolean>;
 }
-
-const isResolved = (t: TaskItem) =>
-  t.status === "done" || t.status === "cancelled";
-const statusLabel = (s: string) =>
-  TASK_FORM_STATUSES.find((x) => x.value === s)?.label ?? s;
 
 /** Breadcrumb back to the parent, shown at the top of a sub-task's drawer. */
 export function TaskDrawerParentLink({
@@ -67,15 +61,8 @@ export function TaskDrawerSubTasks({
 
   if (readOnly && subTasks.length === 0) return null;
 
-  const toggle = (sub: TaskItem, done: boolean) => {
-    onMoveTask(sub.id, done ? "done" : "todo");
-    // Hint only; the parent's status is the user's call.
-    if (done && resolved + 1 === subTasks.length) {
-      toast.success("All sub-tasks resolved", {
-        description: `Consider moving "${task.title}" to In Review or Done.`,
-      });
-    }
-  };
+  const toggle = (sub: TaskItem, done: boolean) =>
+    toggleSubTask(task, subTasks, sub, done, onMoveTask);
 
   const add = (e: React.FormEvent) => {
     e.preventDefault();

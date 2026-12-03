@@ -1,21 +1,39 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import { ChevronRight, CornerDownRight } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { SubTaskProgressChip, progressLabel } from "./sub-task-progress";
+import { controlHover, taskControl } from "./task-control";
 import { StatusIcon } from "./task-status-icon";
+import { isPendingTask } from "./task-utils";
 import { TASK_FORM_STATUSES } from "./task-types";
 import type { TaskItem, TaskStatus } from "./task-types";
 
-const statusLabel = (s: string) =>
-  TASK_FORM_STATUSES.find((x) => x.value === s)?.label ?? s;
-
-const isResolved = (t: TaskItem) =>
+export const isResolved = (t: TaskItem) =>
   t.status === "done" || t.status === "cancelled";
 
-const linkClass =
-  "rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+export const statusLabel = (s: string) =>
+  TASK_FORM_STATUSES.find((x) => x.value === s)?.label ?? s;
+
+/** Resolve/unresolve a sub-task; hints (never forces) moving the parent once all are resolved. */
+export function toggleSubTask(
+  parent: TaskItem,
+  siblings: TaskItem[],
+  sub: TaskItem,
+  done: boolean,
+  onMoveTask: (taskId: string, status: TaskStatus) => void,
+) {
+  onMoveTask(sub.id, done ? "done" : "todo");
+  const others = siblings.filter((s) => s.id !== sub.id);
+  if (done && others.every(isResolved)) {
+    toast.success("All sub-tasks resolved", {
+      description: `Consider moving "${parent.title}" to In Review or Done.`,
+    });
+  }
+}
 
 /** "↳ Parent" breadcrumb on a sub-task card/row, in place of the project label. */
 export function ParentTaskLink({
@@ -30,15 +48,16 @@ export function ParentTaskLink({
   return (
     <button
       type="button"
-      title={parent.title}
+      {...taskControl}
+      title={`Open parent: ${parent.title}`}
       aria-label={`Sub-task of ${parent.title}. Open parent`}
       onClick={(e) => {
         e.stopPropagation();
         onOpen?.(parent);
       }}
       className={cn(
-        "flex min-w-0 flex-1 items-center gap-1",
-        linkClass,
+        "-mx-1 flex min-w-0 flex-1 items-center gap-1 px-1",
+        controlHover,
         className,
       )}
     >
@@ -65,6 +84,8 @@ export function SubTaskToggle({
   return (
     <button
       type="button"
+      {...taskControl}
+      title={`${expanded ? "Hide" : "Show"} sub-tasks`}
       aria-expanded={expanded}
       aria-controls={controls}
       aria-label={`${progressLabel(progress)}. ${expanded ? "Hide" : "Show"} sub-tasks`}
@@ -73,8 +94,8 @@ export function SubTaskToggle({
         onToggle();
       }}
       className={cn(
-        "flex shrink-0 items-center gap-0.5 px-1 hover:bg-muted",
-        linkClass,
+        "flex shrink-0 items-center gap-0.5 px-1",
+        controlHover,
         className,
       )}
     >
@@ -90,14 +111,20 @@ export function SubTaskToggle({
   );
 }
 
+/** Sub-task rows on a card: checkbox resolves, title opens that sub-task (same as the drawer). */
 export function SubTaskInlineList({
   id,
+  parent,
   subTasks,
   onOpen,
+  onMoveTask,
 }: {
   id: string;
+  parent: TaskItem;
   subTasks: TaskItem[];
   onOpen?: (task: TaskItem) => void;
+  /** Omitted renders the checkboxes read-only. */
+  onMoveTask?: (taskId: string, status: TaskStatus) => void;
 }) {
   return (
     <ul
@@ -106,28 +133,39 @@ export function SubTaskInlineList({
       className="mt-2.5 flex flex-col gap-0.5 border-t pt-2"
     >
       {subTasks.map((s) => (
-        <li key={s.id}>
+        <li
+          key={s.id}
+          {...taskControl}
+          onClick={(e) => e.stopPropagation()}
+          className="-mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 hover:bg-muted"
+        >
+          <Checkbox
+            checked={isResolved(s)}
+            disabled={!onMoveTask || isPendingTask(s)}
+            onCheckedChange={(on) =>
+              onMoveTask && toggleSubTask(parent, subTasks, s, on, onMoveTask)
+            }
+            aria-label={`Mark "${s.title}" as ${isResolved(s) ? "not done" : "done"}`}
+            className="size-3.5"
+          />
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpen?.(s);
-            }}
-            className="-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            title={`Open sub-task: ${s.title}`}
+            disabled={isPendingTask(s)}
+            onClick={() => onOpen?.(s)}
+            className={cn(
+              "flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:no-underline",
+              isResolved(s)
+                ? "text-muted-foreground line-through"
+                : "text-foreground",
+            )}
           >
-            <StatusIcon status={s.status as TaskStatus} />
             <span className="sr-only">{statusLabel(s.status)}:</span>
-            <span
-              className={cn(
-                "truncate",
-                isResolved(s)
-                  ? "text-muted-foreground line-through"
-                  : "text-foreground",
-              )}
-            >
-              {s.title}
-            </span>
+            <span className="truncate">{s.title}</span>
           </button>
+          <span title={statusLabel(s.status)} className="flex">
+            <StatusIcon status={s.status as TaskStatus} />
+          </span>
         </li>
       ))}
     </ul>

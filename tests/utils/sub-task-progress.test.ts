@@ -9,6 +9,7 @@ import {
   restoreFailedTasks,
 } from "../../src/components/tasks/task-utils";
 import { moveTaskInList } from "../../src/components/tasks/task-move";
+import { toggleSubTask } from "../../src/components/tasks/sub-task-controls";
 import type { TaskItem } from "../../src/components/tasks/task-types";
 
 const mk = (id: string, status: string, parentTaskId: string | null = null) =>
@@ -115,5 +116,20 @@ describe("failed move rollback", () => {
     const restored = restoreFailedTasks(withNewSub, before, new Set(["a"]));
     expect(restored.find((t) => t.id === "a")?.status).toBe("todo");
     expect(restored.some((t) => t.id === "pending-1")).toBe(true);
+  });
+});
+
+describe("toggleSubTask", () => {
+  test("card and drawer resolve the same way: done ↔ todo on that sub-task only", () => {
+    const parent = mk("p", "in_progress");
+    const subs = [mk("a", "done", "p"), mk("b", "todo", "p")];
+    const moves: [string, string][] = [];
+    const move = (id: string, status: string) => moves.push([id, status]);
+    toggleSubTask(parent, subs, subs[1], true, move);
+    toggleSubTask(parent, subs, subs[0], false, move);
+    expect(moves).toEqual([
+      ["b", "done"],
+      ["a", "todo"],
+    ]);
   });
 });

@@ -24,6 +24,7 @@ import {
   getUserAvatarColor,
 } from "./task-utils";
 import { StatusIcon } from "./task-status-icon";
+import { fromTaskControl, taskControl } from "./task-control";
 import { TaskTableTitle } from "./task-table-title";
 import { TASK_FORM_STATUSES } from "./task-types";
 import type { TaskItem, TaskStatus } from "./task-types";
@@ -72,17 +73,22 @@ export function TaskTableRow({
 
   return (
     <TableRow
-      onClick={() => onSelectTask(task)}
+      onClick={(e) => !fromTaskControl(e) && onSelectTask(task)}
       data-state={selected ? "selected" : undefined}
       className={cn(
-        "group/row cursor-pointer",
+        // Same rule as cards: the row is the task; hovering a control inside drops the row highlight.
+        "group/row cursor-pointer not-data-[state=selected]:has-[[data-task-control]:hover]:bg-transparent",
         // TableRow shades rows holding an open popup (aria-expanded); an expanded sub-task toggle is not one.
         onToggleExpand &&
           "has-aria-expanded:bg-transparent hover:has-aria-expanded:bg-muted/50",
       )}
     >
       {onToggleSelect && (
-        <TableCell className="w-0 pr-0" onClick={(e) => e.stopPropagation()}>
+        <TableCell
+          className="w-0 pr-0"
+          {...taskControl}
+          onClick={(e) => e.stopPropagation()}
+        >
           {selectable && (
             <Checkbox
               checked={selected}
@@ -96,7 +102,11 @@ export function TaskTableRow({
           )}
         </TableCell>
       )}
-      <TableCell className="w-0" onClick={(e) => e.stopPropagation()}>
+      <TableCell
+        className="w-0"
+        {...taskControl}
+        onClick={(e) => e.stopPropagation()}
+      >
         {onUpdateStatus ? (
           <DropdownMenu>
             <DropdownMenuTrigger
