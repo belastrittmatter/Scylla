@@ -14,6 +14,12 @@ import {
 import { KanbanCardMenu } from "./kanban-card-menu";
 import { KanbanCardTime } from "./kanban-card-time";
 import { StatusIcon } from "./task-status-icon";
+import {
+  ParentTaskLink,
+  SubTaskInlineList,
+  SubTaskToggle,
+} from "./sub-task-controls";
+import { useTaskTree } from "./task-tree-context";
 
 interface KanbanCardProps {
   task: TaskItem;
@@ -56,6 +62,11 @@ export function KanbanCard({
       : deadline.label;
   const hasMenu = Boolean(onUpdateStatus || onDeleteTask);
   const assignee = showAssignee ? task.assignee : null;
+  const { parentOf, subTasksOf } = useTaskTree();
+  const parent = parentOf(task);
+  const progress = task.subTaskProgress;
+  const [expanded, setExpanded] = React.useState(false);
+  const listId = React.useId();
 
   return (
     <div
@@ -67,7 +78,11 @@ export function KanbanCard({
     >
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <StatusIcon status={task.status as TaskStatus} />
-        <span className="min-w-0 flex-1 truncate">{contextLabel}</span>
+        {parent ? (
+          <ParentTaskLink parent={parent} onOpen={onSelectTask} />
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{contextLabel}</span>
+        )}
         <div className="grid shrink-0 place-items-center" {...stop} {...noDrag}>
           {assignee && (
             <Avatar
@@ -108,7 +123,7 @@ export function KanbanCard({
         </button>
       </h4>
 
-      {(priority || task.dueDate || running || task.subTaskProgress) && (
+      {(priority || task.dueDate || running || progress) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
           {priority && (
             <span className={priority.className}>{priority.label}</span>
@@ -128,15 +143,26 @@ export function KanbanCard({
               {dateLabel}
             </span>
           )}
-          {task.subTaskProgress && (
-            <span
-              className="text-muted-foreground"
-              aria-label={`${task.subTaskProgress.resolved} of ${task.subTaskProgress.total} sub-tasks resolved`}
-            >
-              {task.subTaskProgress.resolved}/{task.subTaskProgress.total}
-            </span>
+          {progress && (
+            <SubTaskToggle
+              progress={progress}
+              expanded={expanded}
+              onToggle={() => setExpanded((v) => !v)}
+              controls={listId}
+              className="-mx-1"
+            />
           )}
           <KanbanCardTime task={task} />
+        </div>
+      )}
+
+      {progress && expanded && (
+        <div {...noDrag}>
+          <SubTaskInlineList
+            id={listId}
+            subTasks={subTasksOf(task)}
+            onOpen={onSelectTask}
+          />
         </div>
       )}
     </div>
