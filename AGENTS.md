@@ -69,9 +69,9 @@ Copy `.env.example` for local values. Single test: `bun test <file>`.
 
 - Agent prompts: `.ai/agents/<name>.md`, with thin wrappers per tool. How each tool dispatches them: `.ai/README.md`.
 - Project skills: canonical in `.ai/skills/<name>/SKILL.md`, exposed to Claude Code (and OpenCode) via symlinks `.claude/skills/<name>`. Other tools: read the file directly.
-  - `add-mcp-tool`: add an MCP tool (scope check, registration, structure test, `test:mcp`).
-  - `add-authorized-api-route`: add a REST route or action with auth, service layering and tests.
-  - `change-db-schema`: schema change / "DB migration" (this repo uses `drizzle-kit push`, no migration files).
+  - Editing `src/mcp/tools/**` → load `add-mcp-tool` (scope check, registration, structure test, `test:mcp`).
+  - Editing `src/app/api/**/route.ts` or `src/actions/**` → load `add-authorized-api-route` (auth, service layering, tests).
+  - Editing `src/db/schema/**` → load `change-db-schema` (the "DB migration" workflow: `drizzle-kit push`, no migration files).
 - Generic workflow skills (TDD, brainstorming, systematic-debugging, ...) come from the globally installed Superpowers, not this repo. Claude Code: `claude plugin install superpowers`; other tools: install per their docs (e.g. `~/.agents/skills/`).
 
 <!-- BEGIN:nextjs-agent-rules -->

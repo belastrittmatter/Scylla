@@ -1,6 +1,6 @@
 ---
 name: change-db-schema
-description: Use when changing the database schema (the "DB migration" workflow): adding or altering tables, columns, indexes or relations in src/db/schema. This repo has no migration files; schema changes are applied with drizzle-kit push.
+description: Editing src/db/schema/** to add or alter tables, columns, indexes or relations (the "DB migration" workflow). This repo has no migration files; schema changes are applied with drizzle-kit push.
 ---
 
 # Change the DB schema (push-based, no migrations)

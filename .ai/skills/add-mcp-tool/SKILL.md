@@ -1,6 +1,6 @@
 ---
 name: add-mcp-tool
-description: Use when adding or changing an MCP tool in src/mcp/tools (a new agent-callable action such as get_project or book_meeting). Covers the scope check every handler needs, registration, services layering, and the tests that must pass.
+description: Editing src/mcp/tools/** to add or change an MCP tool (a new agent-callable action such as get_project or book_meeting). Covers the scope check every handler needs, registration, services layering, and the tests that must pass.
 ---
 
 # Add an MCP tool

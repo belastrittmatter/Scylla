@@ -1,6 +1,6 @@
 ---
 name: add-authorized-api-route
-description: Use when adding or changing a REST route in src/app/api/**/route.ts (or a Server Action) that needs authentication and resource authorization, with the matching tests.
+description: Editing src/app/api/**/route.ts or src/actions/** to add or change a REST route or Server Action that needs authentication and resource authorization, with the matching tests.
 ---
 
 # Add an authorized API route
