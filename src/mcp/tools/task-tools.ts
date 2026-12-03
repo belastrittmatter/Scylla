@@ -380,6 +380,7 @@ export function registerTaskTools(server: McpServer, ctx: McpToolContext) {
                     priority: t.priority,
                     teamId: t.teamId,
                     projectId: t.projectId,
+                    parentTaskId: t.parentTaskId,
                     creatorId: t.creatorId,
                     assigneeId: t.assigneeId,
                     dueDate: t.dueDate,
