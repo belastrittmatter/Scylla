@@ -14,6 +14,13 @@ import {
 import { KanbanCardMenu } from "./kanban-card-menu";
 import { KanbanCardTime } from "./kanban-card-time";
 import { StatusIcon } from "./task-status-icon";
+import {
+  ParentTaskLink,
+  SubTaskInlineList,
+  SubTaskToggle,
+} from "./sub-task-controls";
+import { fromTaskControl, taskControl } from "./task-control";
+import { useTaskTree } from "./task-tree-context";
 
 interface KanbanCardProps {
   task: TaskItem;
@@ -25,16 +32,8 @@ interface KanbanCardProps {
   isDragging?: boolean;
 }
 
-// Keeps menu/dialog clicks (portals bubble through React) away from the card's onClick.
+// Menu/dialog clicks render in portals (outside the card's DOM) but still bubble through React.
 const stop = { onClick: (e: React.SyntheticEvent) => e.stopPropagation() };
-// Nearest draggable wins: cancelling here stops a press-and-drag on ⋯ from dragging the card.
-const noDrag = {
-  draggable: true,
-  onDragStart: (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  },
-};
 
 export function KanbanCard({
   task,
@@ -56,19 +55,34 @@ export function KanbanCard({
       : deadline.label;
   const hasMenu = Boolean(onUpdateStatus || onDeleteTask);
   const assignee = showAssignee ? task.assignee : null;
+  const { parentOf, subTasksOf } = useTaskTree();
+  const parent = parentOf(task);
+  const progress = task.subTaskProgress;
+  const [expanded, setExpanded] = React.useState(false);
+  const listId = React.useId();
 
   return (
     <div
-      onClick={() => onSelectTask?.(task)}
+      onClick={(e) => !fromTaskControl(e) && onSelectTask?.(task)}
       className={cn(
-        "group relative select-none rounded-lg border bg-card p-3 transition-colors hover:border-foreground/25 hover:bg-accent/30",
+        // Surface = this task. Hovering a control inside drops the card highlight, so one thing looks hovered.
+        "group relative cursor-pointer select-none rounded-lg border bg-card p-3 transition-colors hover:border-foreground/25 hover:bg-accent/30",
+        "has-[[data-task-control]:hover]:border-border has-[[data-task-control]:hover]:bg-card",
         isDragging && "shadow-md",
       )}
     >
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <StatusIcon status={task.status as TaskStatus} />
-        <span className="min-w-0 flex-1 truncate">{contextLabel}</span>
-        <div className="grid shrink-0 place-items-center" {...stop} {...noDrag}>
+        {parent ? (
+          <ParentTaskLink parent={parent} onOpen={onSelectTask} />
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{contextLabel}</span>
+        )}
+        <div
+          className="grid shrink-0 place-items-center"
+          {...stop}
+          {...taskControl}
+        >
           {assignee && (
             <Avatar
               title={assignee.name}
@@ -96,7 +110,7 @@ export function KanbanCard({
       </div>
 
       <h4 className="mt-1.5 text-sm font-medium leading-snug">
-        {/* Real button for keyboard access; its click bubbles to the card handler. */}
+        {/* Real button for keyboard access; part of the surface, so its click bubbles to the card. */}
         <button
           type="button"
           className={cn(
@@ -108,7 +122,7 @@ export function KanbanCard({
         </button>
       </h4>
 
-      {(priority || task.dueDate || running || task.subTaskProgress) && (
+      {(priority || task.dueDate || running || progress) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
           {priority && (
             <span className={priority.className}>{priority.label}</span>
@@ -128,16 +142,27 @@ export function KanbanCard({
               {dateLabel}
             </span>
           )}
-          {task.subTaskProgress && (
-            <span
-              className="text-muted-foreground"
-              aria-label={`${task.subTaskProgress.resolved} of ${task.subTaskProgress.total} sub-tasks resolved`}
-            >
-              {task.subTaskProgress.resolved}/{task.subTaskProgress.total}
-            </span>
+          {progress && (
+            <SubTaskToggle
+              progress={progress}
+              expanded={expanded}
+              onToggle={() => setExpanded((v) => !v)}
+              controls={listId}
+              className="-mx-1"
+            />
           )}
           <KanbanCardTime task={task} />
         </div>
+      )}
+
+      {progress && expanded && (
+        <SubTaskInlineList
+          id={listId}
+          parent={task}
+          subTasks={subTasksOf(task)}
+          onOpen={onSelectTask}
+          onMoveTask={onUpdateStatus}
+        />
       )}
     </div>
   );

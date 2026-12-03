@@ -115,9 +115,7 @@ export function KanbanColumn({
               {dragOverIndex === idx && <DropIndicator />}
               <div
                 draggable={canDrag && editable}
-                className={cn(
-                  canDrag && editable && "cursor-grab active:cursor-grabbing",
-                )}
+                className={cn(canDrag && editable && "active:cursor-grabbing")}
                 onDragStart={(e) => {
                   e.dataTransfer.setData("text/plain", task.id);
                   e.dataTransfer.effectAllowed = "move";

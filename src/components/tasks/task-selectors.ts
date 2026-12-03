@@ -118,6 +118,42 @@ export function makeCanEditTask(
     });
 }
 
+/** Sub-tasks whose parent is in `tasks` move under it (oldest first); the rest (incl. orphaned sub-tasks) stay roots. */
+export function splitSubTasks(tasks: TaskItem[]): {
+  roots: TaskItem[];
+  childrenOf: Map<string, TaskItem[]>;
+} {
+  const ids = new Set(tasks.map((t) => t.id));
+  const roots: TaskItem[] = [];
+  const childrenOf = new Map<string, TaskItem[]>();
+  for (const t of tasks) {
+    if (!t.parentTaskId || !ids.has(t.parentTaskId)) {
+      roots.push(t);
+      continue;
+    }
+    childrenOf.set(t.parentTaskId, [
+      ...(childrenOf.get(t.parentTaskId) ?? []),
+      t,
+    ]);
+  }
+  // Creation order, so a status change (which re-appends to the list) never reorders siblings.
+  const created = (t: TaskItem) => new Date(t.createdAt).getTime();
+  childrenOf.forEach((c) => c.sort((a, b) => created(a) - created(b)));
+  return { roots, childrenOf };
+}
+
+/** Ids a group's "select all" covers: its rows plus the sub-task rows nested under them. */
+export function groupRowIds(
+  roots: TaskItem[],
+  childrenOf: ReadonlyMap<string, TaskItem[]>,
+  include: (t: TaskItem) => boolean,
+): string[] {
+  return roots
+    .flatMap((t) => [t, ...(childrenOf.get(t.id) ?? [])])
+    .filter(include)
+    .map((t) => t.id);
+}
+
 /** Recomputes each parent's sub-task progress from the list, so optimistic moves/deletes stay in sync. */
 export function withSubTaskProgress(tasks: TaskItem[]): TaskItem[] {
   const progress = new Map<string, { total: number; resolved: number }>();

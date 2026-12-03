@@ -9,7 +9,11 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { TaskBulkActionBar } from "./task-bulk-action-bar";
 import { TaskTableRow } from "./task-table-row";
-import { groupTasksForList } from "./task-selectors";
+import {
+  groupRowIds,
+  groupTasksForList,
+  splitSubTasks,
+} from "./task-selectors";
 import type { TaskItem, TaskStatus } from "./task-types";
 
 interface TaskTableViewProps {
@@ -38,10 +42,12 @@ export function TaskTableView({
   ...rowProps
 }: TaskTableViewProps) {
   const selectable = (t: TaskItem) => Boolean(onDeleteTasks) && canEditTask(t);
-  const groups = React.useMemo(
-    () => groupTasksForList(tasks, groupBy),
-    [tasks, groupBy],
-  );
+  // Sub-tasks render under their parent row (whatever their own group), not as separate rows.
+  const { groups, childrenOf } = React.useMemo(() => {
+    const { roots, childrenOf } = splitSubTasks(tasks);
+    return { groups: groupTasksForList(roots, groupBy), childrenOf };
+  }, [tasks, groupBy]);
+  // Holds collapsed group ids and collapsed parent task ids.
   const [collapsed, setCollapsed] = React.useState<Set<string>>(
     () => new Set(),
   );
@@ -51,6 +57,32 @@ export function TaskTableView({
       if (!next.delete(id)) next.add(id);
       return next;
     });
+  const renderRow = (task: TaskItem, depth: 0 | 1) => {
+    const children = depth === 0 ? childrenOf.get(task.id) : undefined;
+    const expanded = !collapsed.has(task.id);
+    return (
+      <React.Fragment key={task.id}>
+        <TaskTableRow
+          task={task}
+          depth={depth}
+          expanded={children ? expanded : undefined}
+          onToggleExpand={children && (() => toggle(task.id))}
+          contextLabel={getContextLabel?.(task)}
+          selected={selected.has(task.id)}
+          anySelected={selected.size > 0}
+          selectable={selectable(task)}
+          onToggleSelect={
+            onDeleteTasks
+              ? (id) => toggleTasks([id], !selected.has(id))
+              : undefined
+          }
+          onUpdateStatus={canEditTask(task) ? onUpdateStatus : undefined}
+          {...rowProps}
+        />
+        {expanded && children?.map((c) => renderRow(c, 1))}
+      </React.Fragment>
+    );
+  };
   const [picked, setPicked] = React.useState<Set<string>>(() => new Set());
   // Derived so ids of tasks that disappeared never count (and drop out on the next toggle).
   const selected = new Set(
@@ -69,15 +101,16 @@ export function TaskTableView({
         <TableBody>
           {groups.map((g) => {
             const isOpen = !collapsed.has(g.id);
+            const groupIds = groupRowIds(g.tasks, childrenOf, selectable);
             return (
               <React.Fragment key={g.id}>
                 <TableRow className="group/row bg-muted/50 hover:bg-muted/50">
                   <TableCell colSpan={columnCount} className="py-1">
                     <div className="flex items-center gap-2">
-                      {g.tasks.some(selectable) && (
+                      {groupIds.length > 0 && (
                         <GroupCheckbox
                           label={g.label}
-                          ids={g.tasks.filter(selectable).map((t) => t.id)}
+                          ids={groupIds}
                           selected={selected}
                           anySelected={selected.size > 0}
                           onToggle={toggleTasks}
@@ -106,26 +139,7 @@ export function TaskTableView({
                     </div>
                   </TableCell>
                 </TableRow>
-                {isOpen &&
-                  g.tasks.map((task) => (
-                    <TaskTableRow
-                      key={task.id}
-                      task={task}
-                      contextLabel={getContextLabel?.(task)}
-                      selected={selected.has(task.id)}
-                      anySelected={selected.size > 0}
-                      selectable={selectable(task)}
-                      onToggleSelect={
-                        onDeleteTasks
-                          ? (id) => toggleTasks([id], !selected.has(id))
-                          : undefined
-                      }
-                      onUpdateStatus={
-                        canEditTask(task) ? onUpdateStatus : undefined
-                      }
-                      {...rowProps}
-                    />
-                  ))}
+                {isOpen && g.tasks.map((task) => renderRow(task, 0))}
               </React.Fragment>
             );
           })}

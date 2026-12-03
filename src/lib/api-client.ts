@@ -5,7 +5,7 @@ import type {
   CreateBookingPayload,
   ReschedulePayload,
 } from "@/services/booking";
-import type { Booking, MeetingRoom, EventType } from "@/db/schema";
+import type { Booking, MeetingRoom, EventType, Task } from "@/db/schema";
 
 export type {
   Teammate,
@@ -86,6 +86,17 @@ export const apiClient = {
   },
 
   tasks: {
+    /** Maps to: POST /api/tasks (the server action has no parentTaskId; this route does). */
+    create: async (body: {
+      title: string;
+      teamId: string;
+      projectId?: string;
+      parentTaskId?: string;
+    }): Promise<Task> =>
+      request<Task>("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
     /** Maps to: DELETE /api/tasks/[id] (throws the route's error message). */
     delete: async (id: string): Promise<{ success: boolean }> =>
       request<{ success: boolean }>(`/api/tasks/${encodeURIComponent(id)}`, {

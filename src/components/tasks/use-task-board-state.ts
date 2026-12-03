@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { updateTaskStatusAction } from "@/actions";
 import { apiClient } from "@/lib/api-client";
 import { moveTaskInList } from "./task-move";
-import { restoreFailedTasks } from "./task-utils";
+import { createDraftTask, restoreFailedTasks } from "./task-utils";
 import type { TaskItem, TaskStatus } from "./task-types";
 
 /** Optimistic move; `beforeTaskId` is the global-list neighbour (null = end of column). */
@@ -23,7 +23,8 @@ export function useTaskBoardState(
     const previous = tasks;
     setTasks(moveTaskInList(tasks, taskId, status, beforeTaskId));
     const rollback = (message?: string) => {
-      setTasks(previous);
+      // Only undo this move; rows added or changed meanwhile (e.g. a new sub-task) survive.
+      setTasks((cur) => restoreFailedTasks(cur, previous, new Set([taskId])));
       toast.error(message ?? "Failed to move task");
     };
     updateTaskStatusAction(taskId, status)
@@ -54,5 +55,37 @@ export function useTaskBoardState(
     return false;
   };
 
-  return { handleMoveTask, handleDeleteTasks };
+  /** Optimistic sub-task create: a `pending-` row shows at once and is swapped for the saved task. */
+  const handleCreateSubTask = async (
+    parent: TaskItem,
+    title: string,
+  ): Promise<boolean> => {
+    const pending: TaskItem = {
+      ...createDraftTask("todo", parent.teamId, "", parent.project ?? null),
+      id: `pending-${Date.now()}`,
+      title,
+      parentTaskId: parent.id,
+    };
+    setTasks((cur) => [...cur, pending]);
+    try {
+      const created = await apiClient.tasks.create({
+        title,
+        teamId: parent.teamId,
+        projectId: parent.projectId ?? undefined,
+        parentTaskId: parent.id,
+      });
+      setTasks((cur) =>
+        cur.map((t) => (t.id === pending.id ? { ...pending, ...created } : t)),
+      );
+      return true;
+    } catch (err) {
+      setTasks((cur) => cur.filter((t) => t.id !== pending.id));
+      toast.error(
+        err instanceof Error ? err.message : "Failed to add sub-task",
+      );
+      return false;
+    }
+  };
+
+  return { handleMoveTask, handleDeleteTasks, handleCreateSubTask };
 }

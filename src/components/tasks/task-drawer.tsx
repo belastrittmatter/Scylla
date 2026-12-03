@@ -14,6 +14,12 @@ import { TaskDrawerForm } from "./task-drawer-form";
 import { TaskDrawerHeader } from "./task-drawer-header";
 import { TaskCommentSection } from "./task-comment-section";
 import { TaskDrawerDeleteButton } from "./task-drawer-delete-button";
+import { TaskDrawerDraftSubTasks } from "./task-drawer-draft-sub-tasks";
+import {
+  TaskDrawerParentLink,
+  TaskDrawerSubTasks,
+  type SubTaskActions,
+} from "./task-drawer-sub-tasks";
 import type {
   TaskItem,
   TaskPriority,
@@ -26,12 +32,14 @@ interface TaskDrawerProps {
   isOpen: boolean;
   users: TaskUser[];
   onClose: () => void;
-  /** Resolves true when persisted; the drawer closes only then. */
-  onSaveTask: (updated: TaskItem) => Promise<boolean>;
+  /** Resolves the persisted task (null on failure); the drawer closes only then. */
+  onSaveTask: (updated: TaskItem) => Promise<TaskItem | null>;
   /** Only passed when the user may delete this task. */
   onDeleteTask?: () => Promise<boolean>;
   /** Viewers: fields disabled, no save or comment input. */
   readOnly?: boolean;
+  /** Enables the parent breadcrumb and the Sub-tasks section. */
+  subTaskActions?: SubTaskActions;
 }
 
 export function TaskDrawer({ task, isOpen, ...props }: TaskDrawerProps) {
@@ -50,6 +58,7 @@ function TaskDrawerInner({
   onSaveTask,
   onDeleteTask,
   readOnly,
+  subTaskActions,
 }: TaskDrawerProps & { task: TaskItem }) {
   const isDraft = task.id.startsWith("draft-");
   const [title, setTitle] = React.useState(task.title);
@@ -72,6 +81,9 @@ function TaskDrawerInner({
   );
 
   const [isSaving, setIsSaving] = React.useState(false);
+  // New task only: sub-task titles created right after the parent exists.
+  const [draftSubTasks, setDraftSubTasks] = React.useState<string[]>([]);
+  const [draftSubTask, setDraftSubTask] = React.useState("");
 
   const handleSave = async () => {
     if (readOnly || !title.trim() || isSaving) return;
@@ -102,7 +114,18 @@ function TaskDrawerInner({
 
     setIsSaving(true);
     try {
-      if (await onSaveTask(updated)) onClose();
+      const saved = await onSaveTask(updated);
+      if (!saved) return;
+      // Includes text typed but not yet added with Enter.
+      const subTitles = [...draftSubTasks, draftSubTask.trim()].filter(Boolean);
+      if (isDraft && subTaskActions && subTitles.length > 0) {
+        const add = subTaskActions.onAddSubTask;
+        // In order, so the list keeps the typed order (sub-tasks sort by creation).
+        void (async () => {
+          for (const t of subTitles) await add(saved, t);
+        })();
+      }
+      onClose();
     } finally {
       setIsSaving(false);
     }
@@ -128,6 +151,12 @@ function TaskDrawerInner({
       >
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
           <TaskDrawerHeader isDraft={isDraft} />
+          {subTaskActions && (
+            <TaskDrawerParentLink
+              task={task}
+              onOpenTask={subTaskActions.onOpenTask}
+            />
+          )}
 
           <fieldset disabled={readOnly} className="contents">
             <TaskDrawerForm
@@ -150,6 +179,24 @@ function TaskDrawerInner({
               onEstimatedMinutesChange={setEstimatedMinutes}
             />
           </fieldset>
+
+          {isDraft && subTaskActions && !readOnly && (
+            <TaskDrawerDraftSubTasks
+              titles={draftSubTasks}
+              onChange={setDraftSubTasks}
+              draft={draftSubTask}
+              onDraftChange={setDraftSubTask}
+            />
+          )}
+
+          {/* One nesting level: sub-tasks cannot have their own. */}
+          {!isDraft && subTaskActions && !task.parentTaskId && (
+            <TaskDrawerSubTasks
+              task={task}
+              readOnly={readOnly}
+              {...subTaskActions}
+            />
+          )}
 
           {!isDraft && (
             <TaskCommentSection taskId={task.id} readOnly={readOnly} />

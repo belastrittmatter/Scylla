@@ -5,7 +5,11 @@ import { toast } from "sonner";
 import { updateTaskAction, createTaskAction } from "@/actions";
 import { getPersonInitials } from "@/lib/format-person-name";
 import { withStatus } from "./task-move";
-import { buildTaskSavePayload, createDraftTask } from "./task-utils";
+import {
+  buildTaskSavePayload,
+  createDraftTask,
+  isPendingTask,
+} from "./task-utils";
 import type {
   Project,
   TaskDraftDates,
@@ -48,7 +52,8 @@ export type TaskEditor = {
     projectId: string,
     dates?: TaskDraftDates,
   ) => void;
-  saveTask: (item: TaskItem) => Promise<boolean>;
+  /** Resolves the persisted task, or null on failure. */
+  saveTask: (item: TaskItem) => Promise<TaskItem | null>;
   closeDrawer: () => void;
 };
 
@@ -63,6 +68,8 @@ export function useTaskEditor({
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
 
   const openTask = React.useCallback((task: TaskItem) => {
+    // Its temporary id would make save/comment/delete fail; it opens once the create resolves.
+    if (isPendingTask(task)) return;
     setSelectedTask(task);
     setIsDrawerOpen(true);
   }, []);
@@ -89,8 +96,8 @@ export function useTaskEditor({
     );
   };
 
-  /** Resolves true once persisted; on failure toasts and resolves false (drawer stays open). */
-  const saveTask = async (item: TaskItem): Promise<boolean> => {
+  /** Resolves the persisted task; on failure toasts and resolves null (drawer stays open). */
+  const saveTask = async (item: TaskItem): Promise<TaskItem | null> => {
     const payload = buildTaskSavePayload(item);
     const isDraft = item.id.startsWith("draft-");
     try {
@@ -99,23 +106,22 @@ export function useTaskEditor({
         : await updateTaskAction(item.id, payload);
       if (!res.success) {
         toast.error(res.error ?? "Failed to save task");
-        return false;
+        return null;
       }
       if (isDraft && res.data) {
         const created = res.data;
         const proj = projects.find((p) => p.id === created.projectId) || null;
-        setTasks((prev) => [
-          {
-            ...created,
-            assignee: item.assignee,
-            creator: null,
-            project: proj,
-            totalSpentSeconds: 0,
-            activeSessionStartedAt:
-              item.status === "in_progress" ? new Date().toISOString() : null,
-          },
-          ...prev,
-        ]);
+        const saved: TaskItem = {
+          ...created,
+          assignee: item.assignee,
+          creator: null,
+          project: proj,
+          totalSpentSeconds: 0,
+          activeSessionStartedAt:
+            item.status === "in_progress" ? new Date().toISOString() : null,
+        };
+        setTasks((prev) => [saved, ...prev]);
+        return saved;
       } else if (!isDraft) {
         setTasks((prev) =>
           prev.map((t) => {
@@ -128,10 +134,10 @@ export function useTaskEditor({
           }),
         );
       }
-      return true;
+      return item;
     } catch {
       toast.error("Failed to save task");
-      return false;
+      return null;
     }
   };
 
