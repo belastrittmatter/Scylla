@@ -1,10 +1,17 @@
 import { CalendarEventTracker } from "@/utils/calendar-event-tracker";
-import { normalizeAttendees, toIsoString } from "./event-helpers";
+import {
+  GoogleApiError,
+  googleApiError,
+  googleErrorReason,
+  normalizeAttendees,
+  toIsoString,
+} from "./event-helpers";
 import type {
   CreateEventInput,
   UpdateEventInput,
   CalendarEventResult,
   DeleteEventResult,
+  GoogleEventSummary,
 } from "./types";
 import { getAccessToken } from "./tokens";
 import { fetchWithMock } from "./transport";
@@ -185,8 +192,9 @@ export async function updateEvent(
       },
     );
     if (!existingRes.ok) {
-      throw new Error(
-        `Google Calendar updateEvent failed to load attendees: ${await existingRes.text()}`,
+      throw await googleApiError(
+        "Google Calendar updateEvent failed to load attendees",
+        existingRes,
       );
     }
     const existing = (await existingRes.json()) as {
@@ -215,7 +223,11 @@ export async function updateEvent(
   const data = await res.json();
   if (!res.ok) {
     const errorMsg = data?.error?.message || JSON.stringify(data);
-    throw new Error(`Google Calendar updateEvent failed: ${errorMsg}`);
+    throw new GoogleApiError(
+      `Google Calendar updateEvent failed: ${errorMsg}`,
+      res.status,
+      googleErrorReason(data),
+    );
   }
 
   const meetingUrl =
@@ -241,6 +253,36 @@ export async function updateEvent(
     ),
     roomEmail: payload.roomEmail,
   };
+}
+
+/**
+ * Reads one event from a calendar; null when Google answers 404. Other failures
+ * (including 410 for a deleted event) throw a GoogleApiError.
+ */
+export async function getEvent(
+  eventId: string,
+  calendarId: string = "primary",
+  accessToken?: string,
+): Promise<GoogleEventSummary | null> {
+  const token = await getAccessToken(accessToken);
+  if (!token) {
+    throw new Error(
+      "Google Calendar API access token is required to read an event",
+    );
+  }
+
+  const res = await fetchWithMock(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+      calendarId,
+    )}/events/${encodeURIComponent(eventId)}`,
+    {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok)
+    throw await googleApiError("Google Calendar getEvent failed", res);
+  return (await res.json()) as GoogleEventSummary;
 }
 
 /**
@@ -273,8 +315,7 @@ export async function deleteEvent(
 
   // 404/410: the event is already gone, which is what the caller wanted.
   if (!res.ok && res.status !== 404 && res.status !== 410) {
-    const err = await res.text();
-    throw new Error(`Google Calendar deleteEvent failed: ${err}`);
+    throw await googleApiError("Google Calendar deleteEvent failed", res);
   }
 
   CalendarEventTracker.untrack(eventId);

@@ -8,31 +8,21 @@ import {
 } from "../schemas";
 import { resolveProject, verifyScope } from "./auth-helpers";
 import type { McpToolContext } from "../types";
+import {
+  cancelUnmanagedEvent,
+  errorResult,
+  jsonResult,
+  rescheduleUnmanagedEvent,
+} from "./booking-unmanaged";
 
-function errorResult(err: unknown) {
-  return {
-    isError: true as const,
-    content: [
-      {
-        type: "text" as const,
-        text: err instanceof Error ? err.message : String(err),
-      },
-    ],
-  };
-}
-
-function jsonResult(data: unknown) {
-  return {
-    content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
-  };
-}
+const UNMANAGED_WARNING =
+  "For a Google Calendar event that Scylla does not manage (no Scylla booking), this changes the event directly on your primary calendar, without Scylla's room, capacity or booking checks, and only if you organize it: confirm with the user first.";
 
 // Same rule as the REST routes and Server Actions (organizer or calendar owner).
+// `existing: null` means no Scylla booking: the caller takes the unmanaged-event path.
 async function findOwnedBooking(eventId: string, userId: string | undefined) {
   const existing = await BookingQueryService.getBookingById(eventId);
-  if (!existing) {
-    return { error: errorResult(`Booking '${eventId}' not found`) };
-  }
+  if (!existing) return { existing: null };
   if (!userId || !BookingService.canModify(existing, userId)) {
     return {
       error: errorResult(
@@ -175,9 +165,16 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
   server.registerTool(
     "reschedule_meeting",
     {
-      description:
-        "Reschedule an existing meeting to a new time on Google Calendar, updating the Google Meet conference and optional room booking.",
+      title: "Reschedule meeting",
+      description: `Reschedule an existing meeting to a new time on Google Calendar, updating the Google Meet conference and optional room booking. ${UNMANAGED_WARNING}`,
       inputSchema: rescheduleMeetingSchema,
+      annotations: {
+        title: "Reschedule meeting",
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async ({ eventId, newStart, newEnd, roomEmail, projectId }) => {
       const scopeErr = verifyScope(ctx, "calendar.events");
@@ -190,6 +187,15 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
 
       const { existing, error } = await findOwnedBooking(eventId, ctx.userId);
       if (error) return error;
+      if (!existing) {
+        return rescheduleUnmanagedEvent(ctx, {
+          eventId,
+          newStart,
+          newEnd,
+          roomEmail: roomEmail || undefined,
+          projectId,
+        });
+      }
 
       // findOwnedBooking only succeeds with a caller id.
       const linked = await linkProject(projectId, ctx.userId as string);
@@ -225,9 +231,16 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
   server.registerTool(
     "cancel_meeting",
     {
-      description:
-        "Cancel an existing meeting, release the physical room, and remove it from Google Calendar.",
+      title: "Cancel meeting",
+      description: `Cancel an existing meeting, release the physical room, and remove it from Google Calendar. ${UNMANAGED_WARNING}`,
       inputSchema: cancelMeetingSchema,
+      annotations: {
+        title: "Cancel meeting",
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
     },
     async ({ eventId }) => {
       const scopeErr = verifyScope(ctx, "calendar.events");
@@ -235,6 +248,7 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
 
       const { existing, error } = await findOwnedBooking(eventId, ctx.userId);
       if (error) return error;
+      if (!existing) return cancelUnmanagedEvent(ctx, eventId);
 
       let cancelled;
       try {

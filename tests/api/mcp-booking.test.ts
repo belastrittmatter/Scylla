@@ -6,6 +6,17 @@ import { booking, meetingRoom, user } from "@/db/schema";
 import { BookingService } from "@/services/booking";
 import { GoogleCalendarService } from "@/services/google-calendar";
 
+// fetchWithMock only routes to a non-native fetch, so replace it instead of spying.
+function mockFetch(respond: () => Response) {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => respond()) as unknown as typeof fetch;
+  return {
+    mockRestore: () => {
+      globalThis.fetch = original;
+    },
+  };
+}
+
 // Issue #148: the MCP booking tools go through BookingService.
 type ToolResult = { isError?: boolean; content: Array<{ text: string }> };
 type Tools = Record<
@@ -316,11 +327,11 @@ describe("Issue #148: MCP booking tools use BookingService", () => {
       startTime: at(8),
       endTime: at(9),
     });
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
-      (async () =>
+    const fetchSpy = mockFetch(
+      () =>
         new Response(JSON.stringify({ error: { code: 410 } }), {
           status: 410,
-        })) as unknown as typeof fetch,
+        }),
     );
     try {
       const res = await (
@@ -340,10 +351,7 @@ describe("Issue #148: MCP booking tools use BookingService", () => {
 
 describe("GoogleCalendarService.deleteEvent", () => {
   it("treats 410 Gone as already deleted", async () => {
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
-      (async () =>
-        new Response("", { status: 410 })) as unknown as typeof fetch,
-    );
+    const fetchSpy = mockFetch(() => new Response("", { status: 410 }));
     try {
       await expect(
         GoogleCalendarService.deleteEvent("evt_gone", "primary", "tok"),

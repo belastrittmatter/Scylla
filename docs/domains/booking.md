@@ -47,7 +47,7 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 ## Gotchas
 
 - Known issue (unfixed): `createBookingAction` skips the project-membership and event-type-ownership checks that `POST /api/bookings` enforces; no reschedule path validates `projectId`.
-- MCP booking tools call `BookingService` (#148); they keep only nickname resolution, the `[Project]` prefix, scopes and formatting. An unresolvable `projectId` or unknown event id is an error; cancel uses the organizer's `primary` calendar.
+- MCP booking tools call `BookingService` (#148); they keep only nickname resolution, the `[Project]` prefix, scopes and formatting. An unresolvable `projectId` is an error; cancel uses the organizer's `primary` calendar. Event ids with no booking row take a raw Google path (`agent-mcp.md`).
 - Rooms: `roomId` then `roomEmail` lookup; unknown ids and inactive rooms are rejected. An uncatalogued `roomEmail` (Google-only room) goes to Google as-is, `roomId` null, unchecked.
 - Known issue (unfixed): public `GET /api/event-types/[slug]` exposes the host's email and fabricates a fallback host ("Alex Rivera", `alex.rivera@example.com`) when the host user is missing.
 - Known issue (unfixed): `list_event_types` returns all users' event types when `ctx.userId` is undefined (agent-only session).
