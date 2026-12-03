@@ -4,7 +4,7 @@ Code paths: `src/services/task/**` `src/services/task-seed.ts` `src/app/api/task
 
 ## Purpose
 
-Team-scoped work items with status, priority, assignee, due date and estimate, plus comments and automatic time tracking (one active session while `in_progress`). Serves the `/tasks` workspace (Me/Team scope; list, board, timeline) and the MCP task and kanban-board tools.
+Team-scoped work items with status, priority, assignee, optional start date (never after the due date), due date and estimate, plus comments and automatic time tracking (one active session while `in_progress`). Serves the `/tasks` workspace (Me/Team scope; list, board, timeline) and the MCP task and kanban-board tools.
 
 ## Entry points
 
