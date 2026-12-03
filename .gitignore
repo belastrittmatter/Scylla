@@ -43,3 +43,5 @@ next-env.d.ts
 
 /.agents
 /.mcp-cache/
+# super-board run output
+docs/super-board/
