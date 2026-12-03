@@ -27,3 +27,7 @@ The check is structural, not flow analysis: the call must be a statement in the 
 - `route-auth.test.ts`: every exported HTTP handler in `src/app/**/route.ts` (including `.well-known`) calls `resolveUserId`, `resolveActionUserId`, `auth.api.getSession`, `auth.api.getAgentSession` or `requireMcpAuth` (also via a same-file `const h = requireMcpAuth(...)` wrapper); `getSession` on any other receiver does not count. Intentionally public handlers live in `PUBLIC_ROUTES` with a justification; stale entries fail.
 - `mcp-tool-scope.test.ts`: every `server.registerTool` handler calls `verifyScope`, `ctx.assertScope` or `enforceToolScope`.
 - These checks prove identity/scope only. Resource checks (team membership, ownership) are still your job; see the domain doc.
+
+## Instruction size (structure test)
+
+`tests/structure/instruction-size.test.ts` caps what agents load into context: `AGENTS.md` at 12 KB and each `docs/domains/*.md` at 8 KB. When a page hits its budget, cut what the code already shows (file lists, schema columns) or move detail into a skill; do not raise the cap.
