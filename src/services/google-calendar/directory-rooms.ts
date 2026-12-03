@@ -1,5 +1,5 @@
 import type { ResourceRoom, DirectoryUser } from "./types";
-import { directoryCache } from "./directory-cache";
+import { accountCacheKey, directoryCache } from "./directory-cache";
 import { searchDirectoryUsers } from "./directory-users";
 import { parseGoogleRoom, parseGoogleUser } from "./parsers";
 import { refreshAccountToken, getAccessToken } from "./tokens";
@@ -154,6 +154,8 @@ export async function resolveAttendeeInfo(
   };
 }
 
+const MAX_ROOM_PAGES = 50;
+
 /**
  * Lists physical resource rooms available in the organization from Google Workspace Directory.
  */
@@ -161,14 +163,6 @@ export async function listResourceRooms(
   accessTokenOrOptions?:
     string | { accountRecord?: unknown; accessToken?: string },
 ): Promise<ResourceRoom[]> {
-  if (
-    directoryCache.cachedRooms &&
-    Date.now() < directoryCache.cachedRooms.expiresAt &&
-    directoryCache.cachedRooms.data.length > 0
-  ) {
-    return directoryCache.cachedRooms.data;
-  }
-
   const options =
     typeof accessTokenOrOptions === "object" && accessTokenOrOptions !== null
       ? accessTokenOrOptions
@@ -178,6 +172,16 @@ export async function listResourceRooms(
               ? accessTokenOrOptions
               : undefined,
         };
+
+  const cacheKey = accountCacheKey(options);
+  const now = Date.now();
+  for (const [key, entry] of directoryCache.cachedRoomsByAccount.entries()) {
+    if (entry.expiresAt <= now) directoryCache.cachedRoomsByAccount.delete(key);
+  }
+  const cached = directoryCache.cachedRoomsByAccount.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt && cached.data.length > 0) {
+    return cached.data;
+  }
 
   const token = options.accountRecord
     ? await refreshAccountToken(
@@ -198,26 +202,42 @@ export async function listResourceRooms(
 
   const roomMap = new Map<string, ResourceRoom>();
 
-  const res = await fetchWithMock(
-    "https://admin.googleapis.com/admin/directory/v1/customer/my_customer/resources/calendars",
-    {
+  const items: Array<Record<string, unknown>> = [];
+  let pageToken: string | undefined;
+  const seenTokens = new Set<string>();
+  do {
+    if (pageToken) {
+      if (seenTokens.has(pageToken) || seenTokens.size >= MAX_ROOM_PAGES - 1) {
+        throw new Error(
+          `Google Admin Directory rooms pagination aborted after ${seenTokens.size + 1} pages`,
+        );
+      }
+      seenTokens.add(pageToken);
+    }
+    const url = new URL(
+      "https://admin.googleapis.com/admin/directory/v1/customer/my_customer/resources/calendars",
+    );
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const res = await fetchWithMock(url.toString(), {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
       },
-    },
-  );
+    });
 
-  const data = await res.json();
+    const data = await res.json();
 
-  if (!res.ok) {
-    const errMsg =
-      (data as { error?: { message?: string } })?.error?.message ||
-      `Google Admin Directory API request failed with HTTP ${res.status}`;
-    throw new Error(errMsg);
-  }
+    if (!res.ok) {
+      const errMsg =
+        (data as { error?: { message?: string } })?.error?.message ||
+        `Google Admin Directory API request failed with HTTP ${res.status}`;
+      throw new Error(errMsg);
+    }
 
-  const items = (data.items || []) as Array<Record<string, unknown>>;
+    items.push(...((data.items || []) as Array<Record<string, unknown>>));
+    pageToken =
+      typeof data.nextPageToken === "string" ? data.nextPageToken : undefined;
+  } while (pageToken);
   for (const item of items) {
     const em = String(item.resourceEmail || "").toLowerCase();
     if (em && !roomMap.has(em)) {
@@ -249,10 +269,10 @@ export async function listResourceRooms(
 
   const roomsResult = Array.from(roomMap.values());
   if (roomsResult.length > 0) {
-    directoryCache.cachedRooms = {
+    directoryCache.cachedRoomsByAccount.set(cacheKey, {
       data: roomsResult,
       expiresAt: Date.now() + 180_000,
-    };
+    });
   }
   return roomsResult;
 }

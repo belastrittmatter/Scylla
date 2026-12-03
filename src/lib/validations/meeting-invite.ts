@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const timeZoneSchema = z.string().refine(
+export const timeZoneSchema = z.string().refine(
   (tz) => {
     try {
       new Intl.DateTimeFormat("en-US", { timeZone: tz });

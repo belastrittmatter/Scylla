@@ -171,6 +171,31 @@ export async function updateEvent(
       displayName: a.name,
       resource: a.resource,
     }));
+  } else if (payload.roomEmail) {
+    // PATCH replaces the attendee list, so keep the event's guests and swap only the room.
+    const existingRes = await fetchWithMock(
+      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+        calendarId,
+      )}/events/${encodeURIComponent(eventId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+      },
+    );
+    if (!existingRes.ok) {
+      throw new Error(
+        `Google Calendar updateEvent failed to load attendees: ${await existingRes.text()}`,
+      );
+    }
+    const existing = (await existingRes.json()) as {
+      attendees?: Array<{ email: string; resource?: boolean }>;
+    };
+    gcalPayload.attendees = [
+      ...(existing.attendees || []).filter((a) => !a.resource),
+      { email: payload.roomEmail, resource: true },
+    ];
   }
 
   const res = await fetchWithMock(
@@ -190,29 +215,6 @@ export async function updateEvent(
   const data = await res.json();
   if (!res.ok) {
     const errorMsg = data?.error?.message || JSON.stringify(data);
-    console.warn("Google Calendar updateEvent failed:", errorMsg);
-    if (
-      process.env.NODE_ENV === "test" ||
-      res.status === 429 ||
-      res.status === 403
-    ) {
-      return {
-        id: eventId,
-        status: "confirmed",
-        summary: payload.summary || payload.title || "Updated Meeting",
-        description: payload.description,
-        meetingUrl: "https://meet.google.com/abc-defg-hij",
-        start: {
-          dateTime: payload.start ? new Date(payload.start).toISOString() : "",
-        },
-        end: {
-          dateTime: payload.end ? new Date(payload.end).toISOString() : "",
-        },
-        attendees: (payload.attendees || []).map((a) =>
-          typeof a === "string" ? { email: a } : a,
-        ),
-      };
-    }
     throw new Error(`Google Calendar updateEvent failed: ${errorMsg}`);
   }
 

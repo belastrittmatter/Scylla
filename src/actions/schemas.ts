@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { timeZoneSchema } from "@/lib/validations/meeting-invite";
 
 export const RoomFilterSchema = z
   .object({
@@ -21,7 +22,7 @@ export const FindSlotsParamsSchema = z
     roomId: z.string().optional(),
     beforeBuffer: z.number().int().nonnegative().optional(),
     afterBuffer: z.number().int().nonnegative().optional(),
-    timeZone: z.string().optional(),
+    timeZone: timeZoneSchema.optional(),
   })
   .refine(
     (data) => {
@@ -85,6 +86,13 @@ export const CreateBookingPayloadSchema = z
       path: ["startTime"],
     },
   );
+
+export const CancellationReasonSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .optional();
 
 export const ReschedulePayloadSchema = z
   .object({

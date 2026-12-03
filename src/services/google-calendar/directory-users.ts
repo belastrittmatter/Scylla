@@ -1,6 +1,5 @@
-import { createHash } from "crypto";
 import type { DirectoryUser } from "./types";
-import { directoryCache } from "./directory-cache";
+import { accountCacheKey, directoryCache } from "./directory-cache";
 import { filterDirectoryUsers, parseGoogleUser } from "./parsers";
 import { refreshAccountToken, getAccessToken } from "./tokens";
 import { fetchWithMock } from "./transport";
@@ -27,15 +26,7 @@ export async function searchDirectoryUsers(
               : undefined,
         };
 
-  const accountRec = options.accountRecord as
-    { id?: string; userId?: string } | undefined;
-  const accountKey = accountRec?.userId
-    ? `user:${accountRec.userId}`
-    : accountRec?.id
-      ? `account:${accountRec.id}`
-      : options.accessToken
-        ? `token:${createHash("sha256").update(options.accessToken).digest("hex")}`
-        : "anonymous";
+  const accountKey = accountCacheKey(options);
 
   // Evict expired entries periodically to prevent memory leak
   const now = Date.now();

@@ -102,6 +102,7 @@ export async function findSlotsAction(
     const slots = await SchedulerService.findSlots({
       ...parseResult.data,
       attendees,
+      callerUserId: userId,
       ...(await googleOptionsFor(userId)),
     });
     return { success: true, data: slots };

@@ -10,6 +10,7 @@ import {
 import { asc, eq, and, gte, lte, inArray, isNull, or, sql } from "drizzle-orm";
 import { GoogleCalendarService } from "./google-calendar";
 import { RoomService } from "./rooms";
+import { zonedMidnight } from "@/utils/zoned-midnight";
 
 export interface FindSlotsParams {
   attendees: string[]; // Email addresses or user IDs
@@ -20,7 +21,10 @@ export interface FindSlotsParams {
   roomId?: string;
   beforeBuffer?: number;
   afterBuffer?: number;
+  /** Zone for date-only startDate/endDate; else the caller's saved zone, else Asia/Ho_Chi_Minh. */
   timeZone?: string;
+  /** Caller whose saved schedule zone sets the window when no timeZone is passed. */
+  callerUserId?: string;
   /** Caller's own Google credentials; without them Google free/busy is skipped. */
   accessToken?: string;
   accountRecord?: typeof account.$inferSelect;
@@ -110,6 +114,15 @@ function getZonedParts(
   }
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Midnight of a YYYY-MM-DD date in `timeZone`; other inputs are taken as instants. */
+function windowBound(value: Date | string, timeZone: string): Date {
+  return typeof value === "string" && DATE_ONLY.test(value)
+    ? zonedMidnight(value, timeZone)
+    : new Date(value);
+}
+
 function parseTimeToMinutes(timeStr: string): number {
   const [h, m] = timeStr.split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
@@ -165,13 +178,14 @@ export class SchedulerService {
   public static async createEventType(
     input: CreateEventTypeInput,
   ): Promise<EventType> {
-    const baseSlug = (input.slug || input.name || "meeting")
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
+    const baseSlug =
+      (input.slug || input.name || "meeting")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "meeting";
 
-    let finalSlug = baseSlug || "meeting";
+    let finalSlug = baseSlug;
     let counter = 1;
     while (true) {
       const existing = await this.getEventTypeBySlug(finalSlug);
@@ -248,8 +262,12 @@ export class SchedulerService {
       durationMinutes = 30;
     }
 
-    const startWindow = new Date(params.startDate);
-    const endWindow = new Date(params.endDate);
+    const callerZone = params.callerUserId
+      ? (await this.getUserSchedule(params.callerUserId)).timeZone
+      : "Asia/Ho_Chi_Minh";
+    const windowZone = params.timeZone || callerZone;
+    const startWindow = windowBound(params.startDate, windowZone);
+    const endWindow = windowBound(params.endDate, windowZone);
 
     if (startWindow >= endWindow) {
       return [];
@@ -295,7 +313,7 @@ export class SchedulerService {
               schedule: {
                 email: resolvedEmail,
                 // Working hours are in the attendee's own zone, never the caller's.
-                timeZone: scheds[0].timeZone,
+                timeZone: scheds[0].timeZone || "Asia/Ho_Chi_Minh",
                 workingHours: scheds[0].workingHours || DEFAULT_WORKING_HOURS,
               },
             };
@@ -307,7 +325,7 @@ export class SchedulerService {
           userId: dbUser?.id || null,
           schedule: {
             email: resolvedEmail,
-            timeZone: params.timeZone || "Asia/Ho_Chi_Minh",
+            timeZone: "Asia/Ho_Chi_Minh",
             workingHours: DEFAULT_WORKING_HOURS,
           },
         };
