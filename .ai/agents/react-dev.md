@@ -24,8 +24,8 @@ You MUST follow TDD for every feature and bugfix (**Red → Green → Refactor**
 ## Test Commands
 
 ```bash
-bun test tests/ui tests/utils tests/test-utils   # Unit/UI tests (no DB); full CI split in AGENTS.md
-bun run lint            # Run ESLint check
+bun run check           # lint + typecheck + format:check + no-DB tests
+bun run check:db        # DB tests (needs Postgres, see AGENTS.md)
 ```
 
 ## React 19 & Next.js 16 Standards
@@ -37,9 +37,10 @@ bun run lint            # Run ESLint check
 
 ## Verification
 
-Before completing a task, verify your work (run the relevant tests from the CI test split in `AGENTS.md`; bare `bun test` runs suites CI skips):
+Before completing a task, verify your work (bare `bun test` runs suites CI skips):
 
 ```bash
-bun run lint
-bun test tests/ui tests/utils tests/test-utils
+bun run check
 ```
+
+Also run `bun run check:db` when the change touches services, actions, routes or the DB.
