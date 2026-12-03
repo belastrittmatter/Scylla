@@ -368,9 +368,6 @@ export class SchedulerService {
         ),
       );
 
-      const hasCallerCredentials = Boolean(
-        params.accessToken || params.accountRecord,
-      );
       const { freeBusy: gcalFreeBusy, bookings: existingBookings } =
         await this.loadBusy({
           start: startWindow,
@@ -379,13 +376,11 @@ export class SchedulerService {
           userIds: attendeeUserIds,
           roomIds: params.roomId ? [params.roomId] : [],
           calendarEmails: calendarQueryEmails,
-          // Without the caller's own credentials, skip Google rather than use server credentials.
-          credentials: hasCallerCredentials
-            ? {
-                accessToken: params.accessToken,
-                accountRecord: params.accountRecord,
-              }
-            : undefined,
+          // Without the caller's own credentials, loadBusy skips Google rather than use server credentials.
+          credentials: {
+            accessToken: params.accessToken,
+            accountRecord: params.accountRecord,
+          },
         });
 
       for (const email of calendarQueryEmails) {
@@ -525,7 +520,9 @@ export class SchedulerService {
       params.emails.length > 0 ? bookingHasAttendee(params.emails) : undefined,
     );
     const [freeBusy, bookings] = await Promise.all([
-      params.credentials && params.calendarEmails.length > 0
+      Boolean(
+        params.credentials?.accessToken || params.credentials?.accountRecord,
+      ) && params.calendarEmails.length > 0
         ? GoogleCalendarService.getFreeBusy(
             params.calendarEmails,
             params.start,

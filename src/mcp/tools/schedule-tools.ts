@@ -28,7 +28,7 @@ function filterIntervalsForDate(
   timeZone: string,
 ): { start: string; end: string }[] {
   const dayStart = zonedMidnight(dateStr, timeZone).getTime();
-  const dayEnd = zonedMidnight(addDays(dateStr, 1), timeZone).getTime() - 1;
+  const dayEnd = zonedMidnight(addDays(dateStr, 1), timeZone).getTime();
   if (Number.isNaN(dayStart) || Number.isNaN(dayEnd)) return [...intervals];
   return intervals
     .filter((i) => {
@@ -65,7 +65,7 @@ async function loadRoomsAndBusy(
   };
   const lowerEmails = attendeeEmails.map((e) => e.toLowerCase());
   const [allRooms, dbUsers] = await Promise.all([
-    RoomService.listRooms(undefined, accessToken ? { accessToken } : undefined),
+    RoomService.listCatalogRooms(),
     lowerEmails.length > 0
       ? db.select().from(user).where(inArray(user.email, lowerEmails))
       : Promise.resolve([]),
@@ -128,6 +128,7 @@ async function loadRoomsAndBusy(
       id: r.id,
       name: r.name,
       email: r.email,
+      googleResourceEmail: r.googleResourceEmail,
       capacity: r.capacity,
       officeLocation: r.officeLocation,
       busy: [...primaryBusy, ...resourceBusy],
@@ -278,15 +279,9 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
       if (
         !(await UserService.areTeammates(ctx.userId ?? "", resolvedAttendees))
       ) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Attendees must be registered members of your teams.",
-            },
-          ],
-        };
+        return errorResult(
+          "Attendees must be registered members of your teams.",
+        );
       }
 
       const zone = await SchedulerService.resolveWindowZone(
@@ -516,15 +511,9 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
       }
 
       if (!(await UserService.areTeammates(ctx.userId ?? "", [targetEmail]))) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Attendees must be registered members of your teams.",
-            },
-          ],
-        };
+        return errorResult(
+          "Attendees must be registered members of your teams.",
+        );
       }
 
       const zone = await SchedulerService.resolveWindowZone(
@@ -545,10 +534,13 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
       );
       if ("isError" in loaded) return loaded;
       const { rooms, busyByEmail } = loaded;
+      const targetRoomEmail = roomEmail?.trim().toLowerCase();
       const selectedRoom = rooms.find(
         (r) =>
           (roomId && String(r.id) === String(roomId)) ||
-          (roomEmail && r.email.toLowerCase() === roomEmail.toLowerCase()),
+          (targetRoomEmail &&
+            (r.email.toLowerCase() === targetRoomEmail ||
+              r.googleResourceEmail?.toLowerCase() === targetRoomEmail)),
       );
 
       const prefetchedBusy: { start: string; end: string }[] = [
