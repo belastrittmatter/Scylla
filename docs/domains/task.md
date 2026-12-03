@@ -1,6 +1,6 @@
 # Task
 
-Code paths: `src/services/task/**` `src/lib/domain/task-permissions.ts` `src/services/task-seed.ts` `src/app/api/tasks/**` `src/app/(auth)/tasks/**` `src/actions/task-actions.ts` `src/actions/task-action-types.ts` `src/components/tasks/**` `src/components/mcp-ui/task-board-*.ts*` `src/mcp/tools/task-*.ts` `src/db/schema/tasks.ts`
+Code paths: `src/services/task/**` `src/lib/domain/task-permissions.ts` `src/actions/task-actions.ts` `src/app/api/tasks/**` `src/mcp/tools/task-*.ts` `src/db/schema/tasks.ts`
 
 ## Purpose
 

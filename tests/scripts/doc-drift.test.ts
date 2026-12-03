@@ -150,6 +150,13 @@ describe("rules derived from docs/domains (no stale Code paths)", () => {
     }
   });
 
+  test("Code paths stay on services, actions, tools, routes and schema (no UI)", () => {
+    const ui = rules.flatMap((r) =>
+      r.globs.filter((g) => /^src\/(components|hooks)\/|^src\/app\/\(/.test(g)),
+    );
+    expect(ui).toEqual([]);
+  });
+
   for (const r of loadRules(ROOT)) {
     for (const g of r.globs) {
       test(`${r.domain}: ${g} matches at least one tracked file`, () => {

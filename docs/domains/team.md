@@ -1,6 +1,6 @@
 # Team
 
-Code paths: `src/services/team/**` `src/app/api/teams/**` `src/app/(auth)/teams/page.tsx` `src/app/(auth)/teams/[slug]/page.tsx` `src/lib/team-pages.ts` `src/lib/domain/team-roles.ts` `src/components/teams/**` `src/hooks/use-teams.ts` `src/hooks/use-teammate-options.ts` `src/mcp/tools/team-crud-tools.ts` `src/mcp/tools/team-member-tools.ts` `src/mcp/tools/auth-helpers.ts` `src/db/schema/teams.ts`
+Code paths: `src/services/team/**` `src/lib/domain/team-roles.ts` `src/app/api/teams/**` `src/mcp/tools/team-crud-tools.ts` `src/mcp/tools/team-member-tools.ts` `src/mcp/tools/auth-helpers.ts` `src/db/schema/teams.ts`
 
 ## Purpose
 

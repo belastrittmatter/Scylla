@@ -1,6 +1,6 @@
 # Meeting invite
 
-Code paths: `src/services/meeting-invite.ts` `src/services/meeting-invite/**` `src/lib/validations/meeting-invite.ts` `src/app/api/meeting-invites/**` `src/app/book/**` `src/components/booking/**` `src/mcp/tools/invite-tools.ts` `src/db/schema/meeting-invite.ts`
+Code paths: `src/services/meeting-invite.ts` `src/services/meeting-invite/**` `src/app/api/meeting-invites/**` `src/mcp/tools/invite-tools.ts` `src/db/schema/meeting-invite.ts`
 
 ## Purpose
 

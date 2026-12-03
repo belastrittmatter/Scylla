@@ -1,6 +1,6 @@
 # Booking
 
-Code paths: `src/services/booking.ts` `src/services/booking/**` `src/services/scheduler.ts` `src/services/rooms.ts` `src/actions/booking-actions.ts` `src/actions/schemas.ts` `src/services/api-schemas.ts` `src/app/api/bookings/**` `src/app/api/slots/**` `src/app/api/event-types/**` `src/app/api/rooms/**` `src/mcp/tools/booking-tools.ts` `src/mcp/tools/schedule-tools.ts` `src/mcp/tools/rooms-tools.ts` `src/mcp/tools/agenda-tools.ts` `src/components/calendar/calendar-add-dialog.tsx` `src/components/calendar/calendar-repeat-options.tsx` `src/components/calendar/calendar-cancel-prompt.tsx` `src/components/calendar/calendar-event-modal.tsx` `src/components/calendar/calendar-rooms-panel.tsx` `src/components/calendar/calendar-location-section.tsx` `src/constants/rooms.ts` `src/mock-data/rooms.ts` `src/db/seed.ts` `src/db/schema/booking.ts` `src/db/schema/rooms.ts`
+Code paths: `src/services/booking.ts` `src/services/booking/**` `src/services/scheduler.ts` `src/services/rooms.ts` `src/actions/booking-actions.ts` `src/app/api/bookings/**` `src/app/api/slots/**` `src/app/api/event-types/**` `src/app/api/rooms/**` `src/mcp/tools/booking-tools.ts` `src/mcp/tools/schedule-tools.ts` `src/mcp/tools/rooms-tools.ts` `src/mcp/tools/agenda-tools.ts` `src/db/schema/booking.ts` `src/db/schema/rooms.ts`
 
 ## Purpose
 

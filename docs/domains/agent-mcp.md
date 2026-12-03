@@ -1,6 +1,6 @@
 # Agent and MCP
 
-Code paths: `src/mcp/**` `src/app/api/mcp/**` `src/app/api/agents/**` `src/app/.well-known/**` `src/services/agent/**` `src/constants/agent-capabilities.ts` `src/app/consent/**` `src/components/consent/**` `src/components/settings/agent-*.tsx` `src/components/mcp-ui/**` `src/utils/mcp-ui-builder.ts` `src/utils/mcp-ui-bundle.json` `src/utils/mcp-markdown-builder.ts` `scripts/bundle-mcp-ui.ts` `scripts/test-mcp-tools.ts` `src/lib/auth.ts` `src/db/schema/auth-oauth.ts` `src/db/schema/auth-agent.ts`
+Code paths: `src/mcp/**` `src/app/api/mcp/**` `src/app/api/agents/**` `src/app/.well-known/**` `src/services/agent/**` `src/constants/agent-capabilities.ts` `src/db/schema/auth-oauth.ts` `src/db/schema/auth-agent.ts`
 
 ## Purpose
 

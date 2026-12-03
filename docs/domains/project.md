@@ -1,6 +1,6 @@
 # Project
 
-Code paths: `src/services/project/**` `src/app/api/projects/**` `src/app/(auth)/projects/**` `src/app/(auth)/teams/[slug]/projects/**` `src/components/projects/**` `src/hooks/use-projects.ts` `src/mcp/tools/project-crud-tools.ts` `src/db/schema/teams.ts`
+Code paths: `src/services/project/**` `src/app/api/projects/**` `src/mcp/tools/project-crud-tools.ts` `src/db/schema/teams.ts`
 
 ## Purpose
 

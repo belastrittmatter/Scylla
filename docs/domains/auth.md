@@ -1,6 +1,6 @@
 # Auth
 
-Code paths: `src/lib/auth.ts` `src/lib/auth-client.ts` `src/lib/auth/**` `src/lib/validations/user.ts` `src/proxy.ts` `src/app/api/auth/**` `src/app/.well-known/**` `src/app/auth/**` `src/app/sign-in/**` `src/app/(auth)/layout.tsx` `src/app/(auth)/account/**` `src/actions/auth-helper.ts` `src/services/api-utils.ts` `src/components/auth/**` `src/components/auth-provider.tsx` `src/components/settings/account-settings-view.tsx` `src/components/settings/connected-accounts-card.tsx` `next.config.ts` `src/db/schema/auth.ts`
+Code paths: `src/lib/auth.ts` `src/proxy.ts` `src/app/api/auth/**` `src/actions/auth-helper.ts` `src/services/api-utils.ts` `src/db/schema/auth.ts`
 
 ## Purpose
 
