@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { db } from "@/db";
-import { user, account, booking } from "@/db/schema";
+import { user, account, booking, meetingRoom } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { GoogleCalendarService } from "@/services/google-calendar";
 import { GET as calendarGet } from "@/app/api/calendar/route";
@@ -97,18 +97,9 @@ describe("Issue #97 Calendar Sync Resilience", () => {
       expect(reloadedBooking.status).toBe("confirmed");
     } finally {
       globalThis.fetch = originalFetch;
-      await db
-        .delete(booking)
-        .where(eq(booking.id, testBooking.id))
-        .catch(() => {});
-      await db
-        .delete(account)
-        .where(eq(account.id, testAccount.id))
-        .catch(() => {});
-      await db
-        .delete(user)
-        .where(eq(user.id, testUser.id))
-        .catch(() => {});
+      await db.delete(booking).where(eq(booking.id, testBooking.id));
+      await db.delete(account).where(eq(account.id, testAccount.id));
+      await db.delete(user).where(eq(user.id, testUser.id));
     }
   });
 
@@ -187,18 +178,9 @@ describe("Issue #97 Calendar Sync Resilience", () => {
       expect(reloadedBooking.status).toBe("confirmed");
     } finally {
       globalThis.fetch = originalFetch;
-      await db
-        .delete(booking)
-        .where(eq(booking.id, testBooking.id))
-        .catch(() => {});
-      await db
-        .delete(account)
-        .where(eq(account.id, testAccount.id))
-        .catch(() => {});
-      await db
-        .delete(user)
-        .where(eq(user.id, testUser.id))
-        .catch(() => {});
+      await db.delete(booking).where(eq(booking.id, testBooking.id));
+      await db.delete(account).where(eq(account.id, testAccount.id));
+      await db.delete(user).where(eq(user.id, testUser.id));
     }
   });
 
@@ -238,6 +220,81 @@ describe("Issue #97 Calendar Sync Resilience", () => {
       expect(events.map((e) => e.id)).toEqual(["event-page-1", "event-page-2"]);
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("C5: a room's copy of an event hidden on the primary calendar still shows", async () => {
+    const [testUser] = await db
+      .insert(user)
+      .values({
+        id: crypto.randomUUID(),
+        name: "Room Overlay User",
+        email: `room-overlay-${Date.now()}@example.com`,
+      })
+      .returning();
+    const [testAccount] = await db
+      .insert(account)
+      .values({
+        id: crypto.randomUUID(),
+        userId: testUser.id,
+        providerId: "google",
+        accountId: `google-${testUser.id}`,
+        accessToken: "test-token",
+      })
+      .returning();
+    const roomEmail = `room-${Date.now()}@resource.calendar.google.com`;
+    const [room] = await db
+      .insert(meetingRoom)
+      .values({ name: "Overlay Room", email: roomEmail, capacity: 4 })
+      .returning();
+
+    const day = new Date(Date.now() + 2 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const next = new Date(Date.parse(day) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    // Same Google id: transparent on the caller's calendar, opaque on the room's.
+    const sharedEvent = (transparency?: string) => ({
+      id: "shared-allday",
+      summary: "Offsite",
+      status: "confirmed",
+      transparency,
+      start: { date: day },
+      end: { date: next },
+    });
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/calendars/primary/events")) {
+        return Response.json({ items: [sharedEvent("transparent")] });
+      }
+      if (url.includes(`/calendars/${encodeURIComponent(roomEmail)}/events`)) {
+        return Response.json({ items: [sharedEvent()] });
+      }
+      return Response.json({});
+    }) as unknown as typeof globalThis.fetch;
+
+    try {
+      const res = await calendarGet(
+        new Request(
+          `http://localhost:3000/api/calendar?attendeeEmails=${encodeURIComponent(roomEmail)}`,
+          { headers: { "x-user-id": testUser.id } },
+        ),
+      );
+      expect(res.status).toBe(200);
+      const { events } = (await res.json()) as {
+        events: Array<{ id: string }>;
+      };
+      expect(events.map((e) => e.id)).toContain(
+        `attendee-${roomEmail}-shared-allday`,
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+      await db.delete(meetingRoom).where(eq(meetingRoom.id, room.id));
+      await db.delete(account).where(eq(account.id, testAccount.id));
+      await db.delete(user).where(eq(user.id, testUser.id));
     }
   });
 });
