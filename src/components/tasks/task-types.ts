@@ -19,6 +19,7 @@ export interface TaskItem extends Task {
   project?: Project | null;
   totalSpentSeconds?: number;
   activeSessionStartedAt?: string | null;
+  subTaskProgress?: { total: number; resolved: number };
 }
 
 /** Optional pre-filled dates for a new draft task. */

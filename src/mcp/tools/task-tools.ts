@@ -5,7 +5,11 @@ import {
 } from "@/components/tasks/task-utils";
 import { TeamService } from "@/services/team/team-service";
 import { ProjectService } from "@/services/project/project-service";
-import { TaskService, TaskDateRangeError } from "@/services/task/task-service";
+import {
+  SubTaskDepthError,
+  TaskService,
+  TaskDateRangeError,
+} from "@/services/task/task-service";
 import { db, user } from "@/db";
 import { taskTimeSession } from "@/db/schema";
 import { inArray, sql } from "drizzle-orm";
@@ -376,6 +380,7 @@ export function registerTaskTools(server: McpServer, ctx: McpToolContext) {
                     priority: t.priority,
                     teamId: t.teamId,
                     projectId: t.projectId,
+                    parentTaskId: t.parentTaskId,
                     creatorId: t.creatorId,
                     assigneeId: t.assigneeId,
                     dueDate: t.dueDate,
@@ -413,6 +418,7 @@ export function registerTaskTools(server: McpServer, ctx: McpToolContext) {
       status,
       priority,
       projectId,
+      parentTaskId,
       assigneeId,
       dueDate,
       startDate,
@@ -489,6 +495,7 @@ export function registerTaskTools(server: McpServer, ctx: McpToolContext) {
           status,
           priority,
           projectId: resolvedProject.id,
+          parentTaskId,
           creatorId: currentUser.id,
           assigneeId: resolvedAssigneeId,
           dueDate: parsedDueDate ?? undefined,
@@ -496,7 +503,11 @@ export function registerTaskTools(server: McpServer, ctx: McpToolContext) {
           estimatedMinutes: estimatedMinutes ?? 60,
         });
       } catch (err) {
-        if (err instanceof TaskDateRangeError) return formatToolError(err);
+        if (
+          err instanceof TaskDateRangeError ||
+          err instanceof SubTaskDepthError
+        )
+          return formatToolError(err);
         throw err;
       }
 
@@ -516,6 +527,7 @@ export function registerTaskTools(server: McpServer, ctx: McpToolContext) {
                   teamId: newTask.teamId,
                   projectId: newTask.projectId,
                   projectName: resolvedProject.name,
+                  parentTaskId: newTask.parentTaskId,
                   creatorId: newTask.creatorId,
                   assigneeId: newTask.assigneeId,
                   dueDate: newTask.dueDate,
