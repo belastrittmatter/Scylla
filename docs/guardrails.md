@@ -30,7 +30,7 @@ The check is structural, not flow analysis: the call must be a statement in the 
 
 ## Instruction size (structure test)
 
-`tests/structure/instruction-size.test.ts` caps what agents load into context: `AGENTS.md` at 12 KB and each `docs/domains/*.md` at 8 KB. When a page hits its budget, cut what the code already shows (file lists, schema columns) or move detail into a skill; do not raise the cap.
+`tests/structure/instruction-size.test.ts` caps what agents load into context: `AGENTS.md` at 12 KB, each `docs/domains/*.md` at 8 KB and each `.ai/skills/*/SKILL.md` at 500 lines (put long reference material in a file next to the skill). When a page hits its budget, cut what the code already shows (file lists, schema columns) or move detail into a skill; do not raise the cap.
 
 ## Doc drift (CI warning)
 
