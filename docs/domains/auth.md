@@ -18,9 +18,9 @@ Schema: `src/db/schema.ts` (`user`, `session`, `account`, `verification`). OAuth
 
 ## Invariants
 
-1. Identity comes only from a verified session (cookie or bearer session token), a verified MCP JWT, or an active Agent Auth session. Never from a body, query or header id; the sole exception is `x-user-id` under `NODE_ENV=test` in `resolveUserId`.
+1. Identity comes only from a verified session (cookie or bearer session token), a verified MCP JWT, or an active Agent Auth session. Never from a body, query or header id; the sole exceptions are the `x-user-id` header and a non-`"me"` explicit id in `resolveUserId`, both only under `NODE_ENV=test` without a session.
 2. Every Server Action calls `resolveActionUserId()` first and fails closed.
-3. Every protected route handler verifies the session itself. The proxy is defence in depth, not the authority.
+3. Every protected route handler verifies the session itself (one known exception, see Gotchas). The proxy is defence in depth, not the authority.
 4. Google is the only sign-in method; email/password stays disabled while `account.accountLinking.requireLocalEmailVerified` is `false` (account-takeover guard; `tests/lib/auth-config.test.ts` checks both).
 5. Google data is accessed through the user's own `account` row; sign-in requests `calendar.events`, `calendar.readonly` and the Admin Directory rooms scope with offline access and forced consent.
 6. `/sign-in` must redirect to `/auth/sign-in` preserving the query string (it carries the signed OAuth continuation).
@@ -37,6 +37,7 @@ Schema: `src/db/schema.ts` (`user`, `session`, `account`, `verification`). OAuth
 ## Gotchas
 
 - Known issue (unfixed): `resolveUserId` still honours the test-only `x-user-id` header/explicit id when `NODE_ENV === "test"`; flagged in #99, not removed.
+- Known issue (unfixed): `GET /api/event-types/[slug]` has no handler-level session check and relies on the proxy alone; it returns the event type and its host user (see `booking.md`).
 - Known issue (unfixed): Google client id/secret fall back to `"dummy-client-id"`/`"dummy-client-secret"` when unset, hiding misconfiguration.
 - Known issue (unfixed): `/api/agents/*` routes call `getSession` twice (Next `headers()` and `req.headers`).
 - 2FA is NOT active: the vendored UI has client-side 2FA scaffolding (`src/lib/auth/two-factor-methods.ts`, `use-sign-in-continuation.ts`) but the server has no `twoFactor()` plugin and sign-in is Google-only. Do not assume it exists; likewise no `apiKey`/`passkey` plugin.

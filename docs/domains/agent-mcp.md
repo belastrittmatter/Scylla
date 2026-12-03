@@ -23,9 +23,9 @@ Schema: `src/db/schema.ts`. MCP OAuth tables come from better-auth's `mcp()` plu
 
 1. Every tool handler checks a capability scope before doing work (`verifyScope` or `ctx.assertScope`). Empty or undefined scopes grant nothing. Tool identity comes only from the verified token/agent session; tools never accept a caller-chosen user.
 2. Scopes (12): `calendar.readonly`, `calendar.events`, `rooms.reservation`, `tasks.readonly|write|delete`, `projects.readonly|manage|delete`, `teams.readonly|manage|delete`. Implications: `calendar.events` -> `calendar.readonly`; write/manage/delete -> readonly. `*.delete` is never implied by write, manage, or a bare domain scope; `*`/`all` grant everything.
-3. Effective OAuth scopes = token scopes intersected with current `oauth_consent` (`resolveTokenScopes`): consent edits can narrow live tokens, never widen them. No consent row means revoked: 401 with `WWW-Authenticate: Bearer error="invalid_token"` and `resource_metadata` (`createRevokedTokenResponse`).
+3. Effective OAuth scopes = token scopes intersected with current `oauth_consent` (`resolveTokenScopes`): consent edits can narrow live tokens, never widen them. Exception: a token with no scopes takes the current consent scopes, so adding consent widens it. No consent row means revoked: 401 with `WWW-Authenticate: Bearer error="invalid_token"` and `resource_metadata` (`createRevokedTokenResponse`).
 4. Agent Auth sessions count only when the `agent` row is `active` (`isAgentActive`; `getAgentSession` does not expose status) and only `active` grants count.
-5. Google calls use the caller's (or the stored booking organizer's) Google account, never server credentials (mock mode excepted).
+5. Google calls use the caller's Google account, or the stored booking organizer's. When the organizer has none, `getAccessToken(undefined)` falls back to server credentials (known issue, see `booking.md`).
 6. Tool domain checks are the same rules as REST/actions: `TeamService`, `TaskService`, `BookingService.canModify`, `UserService.areTeammates`.
 7. `/api/agents/scopes` keeps only ids in `ALL_MCP_CAPABILITIES`.
 8. Request auth order: if `Authorization` is present, try Agent Auth (`auth.api.getAgentSession`), and on no session or error fall through to MCP OAuth 2.1 (`requireMcpAuth`).
@@ -33,7 +33,6 @@ Schema: `src/db/schema.ts`. MCP OAuth tables come from better-auth's `mcp()` plu
 ## Authorization model
 
 - Scope check styles: `verifyScope(ctx, scope)` RETURNS an `isError` result (older modules: user, rooms, agenda, schedule, booking, invite, task-tools); `ctx.assertScope(scope)` THROWS `InsufficientScopeError`, caught by `formatToolError` (CRUD modules). `enforceToolScope` is an unused alias of `assertScope`. A tool counts as authorized if it uses any of the three.
-- Domain checks inside tools: `resolveTeamAndVerifyAccess(teamIdOrSlug, userId, role?)`, `resolveProject`, `BookingService.canModify`, `UserService.areTeammates`, actor-taking `TaskService`/`TeamService` methods.
 - Agent management endpoints (`/api/agents/*`) use the session cookie only; revoke is scoped by `agent.user_id`.
 - Per-tool scopes and checks: the "Authorization model" of each domain doc.
 

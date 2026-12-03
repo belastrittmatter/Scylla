@@ -21,7 +21,7 @@ bun run typecheck       # Type check
 
 Then run the tests relevant to the change, using the CI test split in `AGENTS.md` (bare `bun test` also runs suites CI skips).
 
-If lint or test commands fail, report the error output and stop.
+If lint, typecheck or test commands fail, report the error output and stop.
 
 ### Step 2: Code Review (Read-only)
 
