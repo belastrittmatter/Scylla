@@ -40,7 +40,9 @@ export const findCommonMeetingSlotsSchema = z.object({
   timezone: z
     .string()
     .optional()
-    .describe("Timezone (defaults to 'Asia/Ho_Chi_Minh')"),
+    .describe(
+      "IANA timezone for the day boundaries (e.g. 'Europe/Berlin'); defaults to your saved schedule timezone, else 'Asia/Ho_Chi_Minh'",
+    ),
   roomId: z
     .string()
     .optional()
@@ -71,8 +73,9 @@ export const compareSchedulesSchema = z.object({
   timezone: z
     .string()
     .optional()
-    .default("Asia/Ho_Chi_Minh")
-    .describe("Timezone (defaults to 'Asia/Ho_Chi_Minh')"),
+    .describe(
+      "IANA timezone for the day boundaries (e.g. 'Europe/Berlin'); defaults to your saved schedule timezone, else 'Asia/Ho_Chi_Minh'",
+    ),
   roomId: z
     .string()
     .optional()
@@ -165,6 +168,12 @@ export const getMyAgendaSchema = z.object({
     .default(1)
     .describe(
       "Number of days to fetch (defaults to 1, can be changed to fetch multiple days)",
+    ),
+  timezone: z
+    .string()
+    .optional()
+    .describe(
+      "IANA timezone for the day boundaries (e.g. 'Europe/Berlin'); defaults to your saved schedule timezone, else 'Asia/Ho_Chi_Minh'",
     ),
 });
 

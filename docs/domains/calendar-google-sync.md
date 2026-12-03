@@ -50,6 +50,7 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 - All-day `start.date`/`end.date` (exclusive) become midnight in the calendar's zone from the `events.list` response (`timeZone`, UTC when missing or invalid); a midnight skipped by DST becomes the first valid instant of that day.
 - Two unrelated functions are named `normalizeAttendees` (`google-calendar/event-helpers.ts` vs `booking-token-helper.ts`).
 - Default ranges use server-local time; display assumes `Asia/Ho_Chi_Minh`.
+- MCP `get_my_agenda` takes an optional IANA `timezone` (invalid -> `isError`); without it the day bounds use the caller's saved schedule zone, else `Asia/Ho_Chi_Minh`. A Google failure returns `isError`.
 - The mock event store is module-global; call `resetMockEvents()` and `GoogleCalendarService.clearCache()` in tests. Mock free/busy is always empty.
 - Sign-in requests the Google scopes `calendar.events`, `calendar.readonly` and the Admin Directory rooms scope (`src/lib/auth.ts`).
 

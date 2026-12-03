@@ -1,9 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { and, eq, gte, inArray, lte, or } from "drizzle-orm";
-import { booking, db, user } from "@/db";
-import { GoogleCalendarService } from "@/services/google-calendar";
+import { inArray } from "drizzle-orm";
+import { db, user } from "@/db";
 import { RoomService } from "@/services/rooms";
-import { bookingHasAttendee, SchedulerService } from "@/services/scheduler";
+import { DATE_ONLY, SchedulerService, windowBound } from "@/services/scheduler";
 import { UserService } from "@/services/user";
 import {
   buildScheduleComparisonMarkdown,
@@ -11,25 +10,25 @@ import {
 } from "@/utils/mcp-markdown-builder";
 import { getScheduleUiHtml } from "@/utils/mcp-ui-builder";
 import {
+  addDays,
+  validTimeZone,
+  zonedDate,
+  zonedMidnight,
+} from "@/utils/zoned-midnight";
+import {
   compareSchedulesSchema,
   findCommonMeetingSlotsSchema,
 } from "../schemas";
 import type { McpToolContext } from "../types";
 import { verifyScope } from "./auth-helpers";
 
-const ictDateFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Ho_Chi_Minh",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 function filterIntervalsForDate(
   intervals: readonly { start: string; end: string }[],
   dateStr: string,
+  timeZone: string,
 ): { start: string; end: string }[] {
-  const dayStart = new Date(`${dateStr}T00:00:00+07:00`).getTime();
-  const dayEnd = new Date(`${dateStr}T23:59:59.999+07:00`).getTime();
+  const dayStart = zonedMidnight(dateStr, timeZone).getTime();
+  const dayEnd = zonedMidnight(addDays(dateStr, 1), timeZone).getTime() - 1;
   if (Number.isNaN(dayStart) || Number.isNaN(dayEnd)) return [...intervals];
   return intervals
     .filter((i) => {
@@ -48,6 +47,7 @@ function filterIntervalsForDate(
     });
 }
 
+/** Rooms and per-calendar busy times; throws on a failed lookup so nothing reads as free. */
 async function loadRoomsAndBusy(
   start: Date,
   end: Date,
@@ -63,125 +63,101 @@ async function loadRoomsAndBusy(
       arr.push({ start: s, end: e });
     busyByEmail.set(key, arr);
   };
-  try {
-    const lowerEmails = attendeeEmails.map((e) => e.toLowerCase());
-    const [allRooms, dbUsers] = await Promise.all([
-      RoomService.listRooms(
-        undefined,
-        accessToken ? { accessToken } : undefined,
-      ),
-      lowerEmails.length > 0
-        ? db
-            .select()
-            .from(user)
-            .where(inArray(user.email, lowerEmails))
-            .catch(() => [])
-        : Promise.resolve([]),
-    ]);
-    // Only bookings touching these attendees or the listed rooms; never other tenants' calendars.
-    const bookingScope = or(
-      dbUsers.length > 0
-        ? inArray(
-            booking.organizerUserId,
-            dbUsers.map((u) => u.id),
-          )
-        : undefined,
-      allRooms.length > 0
-        ? inArray(
-            booking.roomId,
-            allRooms.map((r) => r.id),
-          )
-        : undefined,
-      lowerEmails.length > 0 ? bookingHasAttendee(lowerEmails) : undefined,
-    );
-    const bookings = bookingScope
-      ? await db
-          .select()
-          .from(booking)
-          .where(
-            and(
-              eq(booking.status, "confirmed"),
-              gte(booking.endTime, start),
-              lte(booking.startTime, end),
-              bookingScope,
-            ),
-          )
-      : [];
-
-    const freeBusyEmails = Array.from(
+  const lowerEmails = attendeeEmails.map((e) => e.toLowerCase());
+  const [allRooms, dbUsers] = await Promise.all([
+    RoomService.listRooms(undefined, accessToken ? { accessToken } : undefined),
+    lowerEmails.length > 0
+      ? db.select().from(user).where(inArray(user.email, lowerEmails))
+      : Promise.resolve([]),
+  ]);
+  const { bookings, freeBusy } = await SchedulerService.loadBusy({
+    start,
+    end,
+    emails: lowerEmails,
+    userIds: dbUsers.map((u) => u.id),
+    roomIds: allRooms.map((r) => r.id),
+    calendarEmails: Array.from(
       new Set([
         ...attendeeEmails,
         ...allRooms
           .flatMap((r) => [r.email, r.googleResourceEmail])
-          .filter(Boolean),
+          .filter((e): e is string => Boolean(e)),
       ]),
-    ) as string[];
+    ),
     // Without the caller's own token, skip Google rather than fall back to server credentials.
-    const gcalFreeBusy =
-      freeBusyEmails.length > 0 && accessToken
-        ? await GoogleCalendarService.getFreeBusy(freeBusyEmails, start, end, {
-            accessToken,
-          }).catch(() => ({}))
-        : {};
+    credentials: accessToken ? { accessToken } : undefined,
+  });
 
-    const emailByUserId = new Map<string, string>();
-    for (const u of dbUsers) {
-      if (u.email) {
-        const em = u.email.toLowerCase();
-        if (u.id) emailByUserId.set(u.id, em);
-        if (u.name) dbNameByEmail.set(em, u.name);
-      }
+  const emailByUserId = new Map<string, string>();
+  for (const u of dbUsers) {
+    if (u.email) {
+      const em = u.email.toLowerCase();
+      if (u.id) emailByUserId.set(u.id, em);
+      if (u.name) dbNameByEmail.set(em, u.name);
     }
-
-    const roomEmailById = new Map(allRooms.map((r) => [r.id, r.email]));
-    for (const b of bookings) {
-      const sIso = b.startTime.toISOString();
-      const eIso = b.endTime.toISOString();
-      const orgEmail = emailByUserId.get(b.organizerUserId);
-      if (orgEmail) addBusy(orgEmail, sIso, eIso);
-      if (b.roomId) {
-        const rEmail = roomEmailById.get(b.roomId);
-        if (rEmail) addBusy(rEmail, sIso, eIso);
-      }
-      for (const a of b.attendees || []) {
-        if (a.email) addBusy(a.email, sIso, eIso);
-      }
-    }
-    for (const [email, intervals] of Object.entries(
-      gcalFreeBusy as Record<
-        string,
-        | { start: string; end: string }[]
-        | { busy?: { start: string; end: string }[] }
-      >,
-    )) {
-      const list = Array.isArray(intervals) ? intervals : intervals?.busy || [];
-      for (const b of list) {
-        addBusy(email, b.start, b.end);
-      }
-    }
-
-    const rooms = allRooms.map((r) => {
-      const primaryBusy = r.email
-        ? busyByEmail.get(r.email.toLowerCase()) || []
-        : [];
-      const resourceBusy =
-        r.googleResourceEmail &&
-        r.googleResourceEmail.toLowerCase() !== r.email?.toLowerCase()
-          ? busyByEmail.get(r.googleResourceEmail.toLowerCase()) || []
-          : [];
-      return {
-        id: r.id,
-        name: r.name,
-        email: r.email,
-        capacity: r.capacity,
-        officeLocation: r.officeLocation,
-        busy: [...primaryBusy, ...resourceBusy],
-      };
-    });
-    return { rooms, busyByEmail, dbNameByEmail };
-  } catch {
-    return { rooms: [], busyByEmail, dbNameByEmail };
   }
+
+  const roomEmailById = new Map(allRooms.map((r) => [r.id, r.email]));
+  for (const b of bookings) {
+    const sIso = b.startTime.toISOString();
+    const eIso = b.endTime.toISOString();
+    const orgEmail = emailByUserId.get(b.organizerUserId);
+    if (orgEmail) addBusy(orgEmail, sIso, eIso);
+    if (b.roomId) {
+      const rEmail = roomEmailById.get(b.roomId);
+      if (rEmail) addBusy(rEmail, sIso, eIso);
+    }
+    for (const a of b.attendees || []) {
+      if (a.email) addBusy(a.email, sIso, eIso);
+    }
+  }
+  for (const [email, list] of Object.entries(freeBusy)) {
+    for (const b of list) addBusy(email, b.start, b.end);
+  }
+
+  const rooms = allRooms.map((r) => {
+    const primaryBusy = r.email
+      ? busyByEmail.get(r.email.toLowerCase()) || []
+      : [];
+    const resourceBusy =
+      r.googleResourceEmail &&
+      r.googleResourceEmail.toLowerCase() !== r.email?.toLowerCase()
+        ? busyByEmail.get(r.googleResourceEmail.toLowerCase()) || []
+        : [];
+    return {
+      id: r.id,
+      name: r.name,
+      email: r.email,
+      capacity: r.capacity,
+      officeLocation: r.officeLocation,
+      busy: [...primaryBusy, ...resourceBusy],
+    };
+  });
+  return { rooms, busyByEmail, dbNameByEmail };
+}
+
+/** `loadRoomsAndBusy`, or an `isError` result when a lookup fails. */
+async function tryLoadRoomsAndBusy(
+  ...args: Parameters<typeof loadRoomsAndBusy>
+) {
+  try {
+    return await loadRoomsAndBusy(...args);
+  } catch (err) {
+    console.warn("schedule tools: availability lookup failed:", err);
+    return errorResult(
+      "Error: could not load calendars and bookings, so availability is unknown. Try again.",
+    );
+  }
+}
+
+const invalidZoneText = (zone: string) =>
+  `Error: unknown timezone "${zone}". Use an IANA name such as "Europe/Berlin".`;
+
+function errorResult(text: string) {
+  return {
+    isError: true as const,
+    content: [{ type: "text" as const, text }],
+  };
 }
 
 export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
@@ -225,12 +201,15 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
       durationMinutes,
       startDate,
       endDate,
-      timezone = "Asia/Ho_Chi_Minh",
+      timezone,
       roomId,
       suggestedTitle,
     }) => {
       const scopeErr = verifyScope(ctx, "calendar.readonly");
       if (scopeErr) return scopeErr;
+      if (timezone && !validTimeZone(timezone, "")) {
+        return errorResult(invalidZoneText(timezone));
+      }
 
       const [token, currentUserProfile] = await Promise.all([
         ctx.getAccessToken(),
@@ -310,32 +289,27 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
         };
       }
 
-      let start: Date;
-      let end: Date;
-      if (startDate) {
-        const dateOnly = startDate.split("T")[0];
-        start = startDate.includes("T")
-          ? new Date(startDate)
-          : new Date(`${dateOnly}T00:00:00+07:00`);
-      } else {
-        start = new Date();
-      }
+      const zone = await SchedulerService.resolveWindowZone(
+        timezone,
+        ctx.userId,
+      );
+      const start = startDate ? windowBound(startDate, zone) : new Date();
+      // A date-only endDate includes that whole day.
+      const end = endDate
+        ? windowBound(
+            DATE_ONLY.test(endDate) ? addDays(endDate, 1) : endDate,
+            zone,
+          )
+        : new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
 
-      if (endDate) {
-        const dateOnly = endDate.split("T")[0];
-        end = endDate.includes("T")
-          ? new Date(endDate)
-          : new Date(`${dateOnly}T23:59:59+07:00`);
-      } else {
-        end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
-      }
-
-      const { rooms, busyByEmail, dbNameByEmail } = await loadRoomsAndBusy(
+      const loaded = await tryLoadRoomsAndBusy(
         start,
         end,
         resolvedAttendees,
         token,
       );
+      if ("isError" in loaded) return loaded;
+      const { rooms, busyByEmail, dbNameByEmail } = loaded;
       const selectedRoom = roomId
         ? rooms.find((r) => String(r.id) === String(roomId))
         : null;
@@ -345,17 +319,15 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
         const list = busyByEmail.get(em.toLowerCase());
         if (list) prefetchedBusy.push(...list);
       }
-      if (selectedRoom?.email) {
-        const roomBusy = busyByEmail.get(selectedRoom.email.toLowerCase());
-        if (roomBusy) prefetchedBusy.push(...roomBusy);
-      }
+      // Busy under the room's email and its googleResourceEmail.
+      if (selectedRoom) prefetchedBusy.push(...selectedRoom.busy);
 
       const slots = await SchedulerService.findSlots({
         eventTypeId: "custom",
         durationMinutes,
         startDate: start,
         endDate: end,
-        timeZone: timezone,
+        timeZone: zone,
         attendees: resolvedAttendees,
         roomId,
         accessToken: token || undefined,
@@ -375,27 +347,31 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
       );
       const primaryTargetEmail = otherPeopleEmails[0] || currentEmail;
 
-      const rawDateStr = startDate
-        ? startDate.split("T")[0]
-        : ictDateFormatter.format(new Date());
+      const rawDateStr = zonedDate(start, zone);
       const allMutualSlots = slots.map((s) => ({ start: s.start, end: s.end }));
       const slotsOnStartDay = filterIntervalsForDate(
         allMutualSlots,
         rawDateStr,
+        zone,
       );
       const dateStr =
         slotsOnStartDay.length === 0 && allMutualSlots.length > 0
-          ? allMutualSlots[0].start.split("T")[0]
+          ? zonedDate(new Date(allMutualSlots[0].start), zone)
           : rawDateStr;
-      const mutualSlotsArr = filterIntervalsForDate(allMutualSlots, dateStr);
+      const mutualSlotsArr = filterIntervalsForDate(
+        allMutualSlots,
+        dateStr,
+        zone,
+      );
       const getBusyForDate = (em: string) =>
         filterIntervalsForDate(
           busyByEmail.get(em.toLowerCase()) || [],
           dateStr,
+          zone,
         );
       const dayRooms = rooms.map((r) => ({
         ...r,
-        busy: filterIntervalsForDate(r.busy, dateStr),
+        busy: filterIntervalsForDate(r.busy, dateStr, zone),
       }));
 
       const currentUserObj = {
@@ -485,7 +461,7 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
       targetUser: targetUserParam,
       date,
       durationMinutes = 30,
-      timezone = "Asia/Ho_Chi_Minh",
+      timezone,
       roomId,
       roomEmail,
       suggestedTitle,
@@ -493,6 +469,9 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
     }) => {
       const scopeErr = verifyScope(ctx, "calendar.readonly");
       if (scopeErr) return scopeErr;
+      if (timezone && !validTimeZone(timezone, "")) {
+        return errorResult(invalidZoneText(timezone));
+      }
 
       const [token, currentUserProfile] = await Promise.all([
         ctx.getAccessToken(),
@@ -548,20 +527,24 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
         };
       }
 
-      const dateStr = date
-        ? date.split("T")[0]
-        : ictDateFormatter.format(new Date());
-      const startOfDay = new Date(`${dateStr}T00:00:00+07:00`);
-      const endOfDay = new Date(`${dateStr}T23:59:59.999+07:00`);
+      const zone = await SchedulerService.resolveWindowZone(
+        timezone,
+        ctx.userId,
+      );
+      const dateStr = date ? date.split("T")[0] : zonedDate(new Date(), zone);
+      const startOfDay = zonedMidnight(dateStr, zone);
+      const endOfDay = zonedMidnight(addDays(dateStr, 1), zone);
 
       const currentEmail = currentUserProfile.email || "me@example.com";
 
-      const { rooms, busyByEmail } = await loadRoomsAndBusy(
+      const loaded = await tryLoadRoomsAndBusy(
         startOfDay,
         endOfDay,
         [currentEmail, targetEmail],
         token,
       );
+      if ("isError" in loaded) return loaded;
+      const { rooms, busyByEmail } = loaded;
       const selectedRoom = rooms.find(
         (r) =>
           (roomId && String(r.id) === String(roomId)) ||
@@ -571,9 +554,7 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
       const prefetchedBusy: { start: string; end: string }[] = [
         ...(busyByEmail.get(currentEmail.toLowerCase()) || []),
         ...(busyByEmail.get(targetEmail.toLowerCase()) || []),
-        ...(selectedRoom?.email
-          ? busyByEmail.get(selectedRoom.email.toLowerCase()) || []
-          : []),
+        ...(selectedRoom?.busy || []),
       ];
 
       const slots = await SchedulerService.findSlots({
@@ -581,7 +562,7 @@ export function registerScheduleTools(server: McpServer, ctx: McpToolContext) {
         durationMinutes,
         startDate: startOfDay,
         endDate: endOfDay,
-        timeZone: timezone,
+        timeZone: zone,
         attendees: [currentEmail, targetEmail],
         roomId,
         accessToken: token || undefined,

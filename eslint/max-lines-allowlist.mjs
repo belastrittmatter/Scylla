@@ -24,7 +24,7 @@ export const MAX_LINES_ALLOWLIST = {
     reason: "@better-auth-ui registry-derived",
   },
   "src/mcp/tools/schedule-tools.ts": {
-    max: 655,
+    max: 636,
     reason: "extract booking queries to services",
   },
   "src/components/calendar/calendar-dashboard.tsx": {

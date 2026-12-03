@@ -29,7 +29,7 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 4. A series is identified only by the server-owned marker `<!--series:<id>-->` appended to `booking.description`. `sanitizeBookingDescription` strips user-supplied markers (bounded passes, throws if one survives).
 5. Google first, then DB, with compensation: if the insert fails after the Google event was created, the event is deleted with the organizer's token. `createBooking` accepts an `executor` (transaction); meeting-invite relies on it.
 6. Unknown booking ids never reach Google (`cancel` throws "not found" first). Alias ids (`gcal-`, `attendee-<x>-`, `busy-<x>-`, raw gcal id) resolve to the stored row; mutations use `existing.id`.
-7. Slot finding: all attendees must be registered teammates (checked by route, action and MCP tools, not by `findSlots`); Google free/busy uses only the caller's own account; working hours always use each attendee's own saved `schedule.timeZone` (else `Asia/Ho_Chi_Minh`); a date-only `startDate`/`endDate` is midnight in the explicit `timeZone`, else the caller's saved zone (`callerUserId`), else `Asia/Ho_Chi_Minh`; an invalid `timeZone` is rejected by `FindSlotsParamsSchema` (400 in REST); 15-minute grid aligned to epoch.
+7. Slot finding: all attendees must be registered teammates (checked by route, action and MCP tools, not by `findSlots`); Google free/busy uses only the caller's own account; `SchedulerService.loadBusy` (shared with MCP) loads bookings and free/busy and throws on DB failure; a room is busy under `email` or `googleResourceEmail`; working hours always use each attendee's own saved `schedule.timeZone` (else `Asia/Ho_Chi_Minh`); a date-only `startDate`/`endDate` is midnight in the explicit `timeZone`, else the caller's saved zone (`callerUserId`), else `Asia/Ho_Chi_Minh`; an invalid `timeZone` is rejected by `FindSlotsParamsSchema` (400 in REST); 15-minute grid aligned to epoch.
 8. Room sync is admin-only (`user.role === "admin"`). Created event types are bound to the caller.
 
 ## Authorization model
@@ -55,7 +55,7 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 - Organizer without a Google account: `getOrganizerToken` returns undefined and `GoogleCalendarService.getAccessToken(undefined)` falls back to server env credentials (event lands on the server account's calendar).
 - Recurring series are expanded client-side as N independent bookings sharing a `seriesId`; no server entity, no transaction. The client's `?singleOnly=true` is ignored by the route.
 - `booking.userId` is never set, so the owner branch of `canModify` is effectively test-only.
-- `getAgenda` uses UTC day bounds and filters in JS; default timezone is `Asia/Ho_Chi_Minh` across scheduler and MCP tools (hard-coded `+07:00` for date-only inputs).
+- `getAgenda` uses UTC day bounds and filters in JS. MCP slot tools and `get_my_agenda` share the `findSlots` window zone (`resolveWindowZone`).
 - MCP schedule tools pass `eventTypeId: "custom"` (silently not found). Event-type slug creation is read-then-insert and races to a 500.
 - Reschedule does not re-check room capacity or conflicts and updates Google before the DB.
 

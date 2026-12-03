@@ -42,6 +42,7 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 - Flow: client runs OAuth 2.1 + PKCE -> better-auth redirects to `/auth/sign-in` (via legacy `/sign-in`, which must preserve the signed query) -> `/consent` -> `useConsentForm` calls `oauth2.consent` then `POST /api/agents/scopes` to persist the exact selection -> token carries scopes -> `/api/mcp` maps `claims.sub` to the user and intersects with consent.
 - Consent UI: nothing preselected except requested known capabilities; clients show an Unverified badge (unauthenticated registration lets anyone pick a name).
 - `resolve_user`: tiers are database users and the Google directory, restricted to the caller's teammates (`UserService.searchTeammates`; fails closed without a caller id); a full email passes through. `find_common_meeting_slots` and `book_meeting` resolve non-email attendees the same way.
+- Slot tools (`find_common_meeting_slots`, `compare_schedules`) and `get_my_agenda`: day bounds follow the `findSlots` zone rule in `booking.md` (a date-only `endDate` includes that day); a failed room/user/booking lookup returns `isError`, never an empty busy list.
 - MCP Apps UI (SEP-1865): three `ui://` resources (`text/html;profile=mcp-app`), React views in `src/components/mcp-ui/` bundled into the committed `src/utils/mcp-ui-bundle.json` (ADR 0006); `mcp-ui-builder.ts` serves the bundle in production and recompiles in dev. Data is pre-seeded in `window.__MCP_DATA__`.
 
 ## Gotchas
