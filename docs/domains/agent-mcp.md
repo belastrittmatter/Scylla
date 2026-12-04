@@ -56,8 +56,8 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 - `/api/mcp`, `/api/agents/*` and `/.well-known/*` are not in the proxy's `PROTECTED_API_PREFIXES`; auth is entirely in the handlers.
 - Consent must use the dedicated `createAuthClient({ disableDefaultFetchPlugins: true, plugins: [oauthProviderClient()] })` in `use-consent-form.ts`; hand-rolled `fetch` loses the signed `oauth_query` ("missing oauth query"). The global `authClient` must keep its default fetch plugins.
 - After editing `src/components/mcp-ui/**` run `bun run build:mcp-ui` and commit `src/utils/mcp-ui-bundle.json`; otherwise production serves the old UI. `bun run build` also rewrites it (revert the drift).
-- `reschedule_meeting`/`cancel_meeting` (annotated `destructiveHint`) on an event id with no Scylla booking row edit the raw Google event (`tools/booking-unmanaged.ts`): caller's own `primary` calendar and token only, event fetched first, organizer (`organizer.self`) only, start < end, no room/capacity/booking checks; the result says Scylla does not manage it. Errors say what was attempted, why (with HTTP status + Google's short reason, never the body) and what to do next.
-- Tests and `scripts/test-mcp-tools.ts` read the SDK's private `_registeredTools`. `schedule-tools.ts` still imports `@/db` directly (layer-rule debt, in `LAYER_ALLOWLIST`). Other tools go through services; `booking-tools.ts` calls `BookingService` (see `booking.md`).
+- `reschedule_meeting`/`cancel_meeting` on an event id with no booking row edit the raw Google event (`tools/booking-unmanaged.ts`): caller's own `primary` calendar and token, organizer only, no room/booking checks. Booking tool errors give Google's status + reason, never the body.
+- Tests and `scripts/test-mcp-tools.ts` read the SDK's private `_registeredTools`. `schedule-tools.ts` still imports `@/db` directly (layer-rule debt, in `LAYER_ALLOWLIST`). Other tools go through services (`booking-tools.ts`: `BookingService`).
 
 ## Related ADRs
 
