@@ -29,7 +29,7 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 4. A series is identified only by the server-owned marker `<!--series:<id>-->` appended to `booking.description`. `sanitizeBookingDescription` strips user-supplied markers (bounded passes, throws if one survives).
 5. Google first, then DB, with compensation: if the insert fails after the Google event was created, the event is deleted with the organizer's token. `createBooking` accepts an `executor` (transaction); meeting-invite relies on it.
 6. Unknown booking ids never reach Google (`cancel` throws "not found" first). Alias ids (`gcal-`, `attendee-<x>-`, `busy-<x>-`, raw gcal id) resolve to the stored row; mutations use `existing.id`.
-7. Slot finding: all attendees must be registered teammates (checked by route, action and MCP tools, not by `findSlots`); Google free/busy uses only the caller's own account; working hours always use each attendee's own saved `schedule.timeZone` (else `Asia/Ho_Chi_Minh`); a date-only `startDate`/`endDate` is midnight in the explicit `timeZone`, else the caller's saved zone (`callerUserId`), else `Asia/Ho_Chi_Minh`; an invalid `timeZone` is rejected by `FindSlotsParamsSchema` (400 in REST); 15-minute grid aligned to epoch.
+7. Slot finding: all attendees must be registered teammates (checked by route, action and MCP tools, not by `findSlots`); Google free/busy uses only the caller's own account; `SchedulerService.loadBusy` (shared with MCP) throws on DB failure; a room is busy under `email` or `googleResourceEmail`; working hours always use each attendee's own saved `schedule.timeZone` (else `Asia/Ho_Chi_Minh`); a date-only `startDate`/`endDate` is midnight in the explicit `timeZone`, else the caller's saved zone (`callerUserId`), else `Asia/Ho_Chi_Minh`; an invalid `timeZone` fails `FindSlotsParamsSchema`; 15-minute grid aligned to epoch.
 8. Room sync is admin-only (`user.role === "admin"`). Created event types are bound to the caller.
 
 ## Authorization model
@@ -47,17 +47,17 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 ## Gotchas
 
 - Known issue (unfixed): `createBookingAction` skips the event-type-ownership check that `POST /api/bookings` enforces.
-- MCP booking tools call `BookingService` (#148); they keep only nickname resolution, the `[Project]` prefix, scopes and formatting. An unresolvable `projectId` is an error; cancel uses the organizer's `primary` calendar. Event ids with no booking row take a raw Google path (`agent-mcp.md`).
+- MCP booking tools call `BookingService`; they keep only nickname resolution, the `[Project]` prefix, scopes and formatting. An unresolvable `projectId` is an error; cancel uses the organizer's `primary` calendar. Event ids with no booking row take a raw Google path (`agent-mcp.md`).
 - Rooms: `roomId` then `email`/`googleResourceEmail` lookup; unknown ids (unless `roomId===roomEmail`) and inactive rooms fail. Uncatalogued `roomEmail` requires `@resource.calendar.google.com` (`roomId` null).
 - Event types are visible to their owner, the owner's teammates, and everyone for system templates (null owner): `SchedulerService.canViewEventTypesOf`, shared by `GET /api/event-types` and `GET /api/event-types/[slug]` (404 when hidden; `host` is `null` for templates or a missing owner).
 - `SchedulerService.getEventTypes` requires a `userId`; `list_event_types` returns `isError` without one.
-- `GoogleCalendarService.updateEvent` throws on any non-OK response, so a failed Google update aborts the reschedule before the DB write. A `roomEmail` without `attendees` reads the event's attendees and swaps only the room. `deleteEvent` treats 404/410 as already deleted; `cancel` throws on other failures (row stays active); `cancelSeries` swallows them. MCP returns only Google's status and reason.
+- `GoogleCalendarService.updateEvent` throws on any non-OK response, so a failed Google update aborts the reschedule before the DB write. A `roomEmail` without `attendees` reads the event's attendees and swaps only the room. `deleteEvent` treats 404/410 as already deleted; `cancel` throws on other failures (row stays active); `cancelSeries` swallows them.
 - `DELETE /api/bookings/[id]` takes an optional cancellation `reason` (JSON body or `?reason=`, trimmed, 1-500 chars, else 400) and stores it in `cancellationReason`, also with `allSeries=true`.
 - `reschedule`/`cancel` use `gcalEventId ?? googleEventId` and refuse without the organizer's Google token (except mock mode); `createBooking`/`cancelSeries` fall back to server credentials.
 - Recurring series are expanded client-side as N independent bookings sharing a `seriesId`; no server entity, no transaction. The client's `?singleOnly=true` is ignored by the route.
-- `getAgenda` uses UTC day bounds and filters in JS; default timezone is `Asia/Ho_Chi_Minh` across scheduler and MCP tools (hard-coded `+07:00` for date-only inputs).
+- `getAgenda` uses UTC day bounds and filters in JS. MCP slot tools and `get_my_agenda` share the `findSlots` window zone (`resolveWindowZone`).
 - MCP schedule tools pass `eventTypeId: "custom"` (silently not found). Event-type slug creation is read-then-insert and races to a 500.
-- Reschedule does not re-check room capacity or conflicts and updates Google before the DB.
+- Reschedule does not re-check room capacity or conflicts.
 
 ## Related ADRs
 

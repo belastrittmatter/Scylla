@@ -1,16 +1,19 @@
 import { db } from "@/db";
+import { MAX_SLOT_SEARCH_DAYS } from "@/constants/calendar";
 import {
   account,
   eventType,
   schedule,
   user,
   booking,
+  type Booking,
   type EventType,
 } from "@/db/schema";
 import { asc, eq, and, gte, lte, inArray, isNull, or, sql } from "drizzle-orm";
 import { GoogleCalendarService } from "./google-calendar";
+import type { FreeBusyInterval } from "./google-calendar/types";
 import { RoomService } from "./rooms";
-import { UserService } from "./user";
+import { canViewEventTypesOf } from "./booking/event-type-visibility";
 import { zonedMidnight } from "@/utils/zoned-midnight";
 
 export interface FindSlotsParams {
@@ -115,10 +118,10 @@ function getZonedParts(
   }
 }
 
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+export const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Midnight of a YYYY-MM-DD date in `timeZone`; other inputs are taken as instants. */
-function windowBound(value: Date | string, timeZone: string): Date {
+export function windowBound(value: Date | string, timeZone: string): Date {
   return typeof value === "string" && DATE_ONLY.test(value)
     ? zonedMidnight(value, timeZone)
     : new Date(value);
@@ -168,17 +171,7 @@ export class SchedulerService {
       .orderBy(asc(eventType.duration), asc(eventType.name));
   }
 
-  /**
-   * Whether `callerId` may see event types owned by `ownerId`: their own, a
-   * teammate's, or a system template (null owner).
-   */
-  public static async canViewEventTypesOf(
-    callerId: string,
-    ownerId: string | null,
-  ): Promise<boolean> {
-    if (!ownerId || ownerId === callerId) return true;
-    return (await UserService.getTeammateIds(callerId)).includes(ownerId);
-  }
+  public static canViewEventTypesOf = canViewEventTypesOf;
 
   /**
    * Creates a new event type with a sanitized, unique slug.
@@ -270,16 +263,20 @@ export class SchedulerService {
       durationMinutes = 30;
     }
 
-    const callerZone = params.callerUserId
-      ? (await this.getUserSchedule(params.callerUserId)).timeZone
-      : "Asia/Ho_Chi_Minh";
-    const windowZone = params.timeZone || callerZone;
+    const windowZone = await this.resolveWindowZone(
+      params.timeZone,
+      params.callerUserId,
+    );
     const startWindow = windowBound(params.startDate, windowZone);
     const endWindow = windowBound(params.endDate, windowZone);
 
-    if (startWindow >= endWindow) {
+    // Also rejects invalid dates (NaN compares false).
+    if (!(startWindow < endWindow)) {
       return [];
     }
+    // Iteration budget for every caller: at most MAX_SLOT_SEARCH_DAYS * 96 steps.
+    const maxEndMs = startWindow.getTime() + MAX_SLOT_SEARCH_DAYS * 86_400_000;
+    if (endWindow.getTime() > maxEndMs) endWindow.setTime(maxEndMs);
 
     // Resolve attendee emails and schedules in parallel
     const resolvedAttendeeInfo = await Promise.all(
@@ -362,61 +359,32 @@ export class SchedulerService {
         }
       }
     } else {
-      // Resolve room email if roomId provided
-      let roomEmail: string | undefined;
-      if (params.roomId) {
-        const room = await RoomService.getRoomById(params.roomId);
-        if (room) {
-          roomEmail = room.email;
-        }
-      }
-
-      // Fetch Google Calendar busy intervals and DB confirmed bookings in parallel
-      const calendarQueryEmails = [...attendeeEmails];
-      if (roomEmail && !calendarQueryEmails.includes(roomEmail)) {
-        calendarQueryEmails.push(roomEmail);
-      }
-
-      const hasCallerCredentials = Boolean(
-        params.accessToken || params.accountRecord,
-      );
-      // Only bookings touching these attendees or the room; never other tenants' calendars.
-      const bookingScope = or(
-        attendeeUserIds.length > 0
-          ? inArray(booking.organizerUserId, attendeeUserIds)
-          : undefined,
-        params.roomId ? eq(booking.roomId, params.roomId) : undefined,
-        attendeeEmails.length > 0
-          ? bookingHasAttendee(attendeeEmails)
-          : undefined,
+      const room = params.roomId
+        ? await RoomService.getRoomById(params.roomId)
+        : null;
+      // A room can be busy under either of its addresses.
+      const calendarQueryEmails = Array.from(
+        new Set(
+          [...attendeeEmails, room?.email, room?.googleResourceEmail].filter(
+            (e): e is string => Boolean(e),
+          ),
+        ),
       );
 
-      const [gcalFreeBusy, existingBookings] = await Promise.all([
-        hasCallerCredentials
-          ? GoogleCalendarService.getFreeBusy(
-              calendarQueryEmails,
-              startWindow,
-              endWindow,
-              {
-                accessToken: params.accessToken,
-                accountRecord: params.accountRecord,
-              },
-            )
-          : Promise.resolve({} as Record<string, never>),
-        bookingScope
-          ? db
-              .select()
-              .from(booking)
-              .where(
-                and(
-                  eq(booking.status, "confirmed"),
-                  gte(booking.endTime, startWindow),
-                  lte(booking.startTime, endWindow),
-                  bookingScope,
-                ),
-              )
-          : Promise.resolve([]),
-      ]);
+      const { freeBusy: gcalFreeBusy, bookings: existingBookings } =
+        await this.loadBusy({
+          start: startWindow,
+          end: endWindow,
+          emails: attendeeEmails,
+          userIds: attendeeUserIds,
+          roomIds: params.roomId ? [params.roomId] : [],
+          calendarEmails: calendarQueryEmails,
+          // Without the caller's own credentials, loadBusy skips Google rather than use server credentials.
+          credentials: {
+            accessToken: params.accessToken,
+            accountRecord: params.accountRecord,
+          },
+        });
 
       for (const email of calendarQueryEmails) {
         const intervals = gcalFreeBusy[email] || [];
@@ -508,6 +476,78 @@ export class SchedulerService {
     }
 
     return availableSlots;
+  }
+
+  /**
+   * Zone for the search window: the explicit `timeZone`, else the caller's saved
+   * schedule zone, else Asia/Ho_Chi_Minh.
+   */
+  public static async resolveWindowZone(
+    timeZone?: string,
+    callerUserId?: string,
+  ): Promise<string> {
+    if (timeZone) return timeZone;
+    return callerUserId
+      ? (await this.getUserSchedule(callerUserId)).timeZone
+      : "Asia/Ho_Chi_Minh";
+  }
+
+  /**
+   * Confirmed bookings touching these people or rooms, and Google free/busy for
+   * `calendarEmails` (skipped without `credentials`), overlapping [start, end].
+   * Throws on a DB failure so callers never read it as free time.
+   */
+  public static async loadBusy(params: {
+    start: Date;
+    end: Date;
+    emails: string[];
+    userIds: string[];
+    roomIds: string[];
+    calendarEmails: string[];
+    credentials?: {
+      accessToken?: string;
+      accountRecord?: typeof account.$inferSelect;
+    };
+  }): Promise<{
+    bookings: Booking[];
+    freeBusy: Record<string, FreeBusyInterval[]>;
+  }> {
+    // Only bookings touching these attendees or rooms; never other tenants' calendars.
+    const bookingScope = or(
+      params.userIds.length > 0
+        ? inArray(booking.organizerUserId, params.userIds)
+        : undefined,
+      params.roomIds.length > 0
+        ? inArray(booking.roomId, params.roomIds)
+        : undefined,
+      params.emails.length > 0 ? bookingHasAttendee(params.emails) : undefined,
+    );
+    const [freeBusy, bookings] = await Promise.all([
+      Boolean(
+        params.credentials?.accessToken || params.credentials?.accountRecord,
+      ) && params.calendarEmails.length > 0
+        ? GoogleCalendarService.getFreeBusy(
+            params.calendarEmails,
+            params.start,
+            params.end,
+            params.credentials,
+          )
+        : Promise.resolve({}),
+      bookingScope
+        ? db
+            .select()
+            .from(booking)
+            .where(
+              and(
+                eq(booking.status, "confirmed"),
+                gte(booking.endTime, params.start),
+                lte(booking.startTime, params.end),
+                bookingScope,
+              ),
+            )
+        : Promise.resolve([]),
+    ]);
+    return { bookings, freeBusy };
   }
 
   /**

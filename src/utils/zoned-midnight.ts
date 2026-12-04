@@ -45,3 +45,20 @@ export function validTimeZone(timeZone: unknown, fallback = "UTC"): string {
     return fallback;
   }
 }
+
+/** The YYYY-MM-DD date `days` after `date` (calendar days, no zone involved). */
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** The YYYY-MM-DD date of `instant` in `timeZone`. */
+export function zonedDate(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instant);
+}

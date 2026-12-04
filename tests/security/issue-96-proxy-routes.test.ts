@@ -103,7 +103,7 @@ describe("Security Issue #96: Proxy and Route Session Hardening", () => {
     expect(data.error).toContain("Maximum 20 attendees");
   });
 
-  it("POST /api/slots/find rejects date windows exceeding 60 days", async () => {
+  it("POST /api/slots/find rejects date windows exceeding 31 days", async () => {
     const req = new Request("http://localhost:3000/api/slots/find", {
       method: "POST",
       headers: {
@@ -119,7 +119,7 @@ describe("Security Issue #96: Proxy and Route Session Hardening", () => {
     const res = await findSlotsHandler(req);
     expect(res.status).toBe(400);
     const data = await res.json();
-    expect(data.error).toContain("60 days");
+    expect(data.error).toContain("31 days");
   });
 
   it("GET /api/calendar/busy returns 401 when unauthenticated", async () => {
