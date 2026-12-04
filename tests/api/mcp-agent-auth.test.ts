@@ -1,31 +1,12 @@
 import { describe, it, expect, beforeEach } from "bun:test";
-import { createCalendarMcpServer, POST as mcpPost } from "@/app/api/mcp/route";
+import { POST as mcpPost } from "@/app/api/mcp/route";
+import { mcpTools } from "../test-utils/mcp-client";
 import { GET as getAgentConfiguration } from "@/app/.well-known/agent-configuration/route";
 import { auth } from "@/lib/auth";
 import { db, user } from "@/db";
 import { agent, agentHost } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
-
-interface RegisteredToolDef {
-  description?: string;
-  parameters?: unknown;
-  handler: (args: Record<string, unknown>) => Promise<{
-    content: Array<{ type: string; text: string; resource?: unknown }>;
-    isError?: boolean;
-    structuredContent?: Record<string, unknown>;
-  }>;
-}
-
-interface McpServerWithInternals {
-  _registeredTools: Record<string, RegisteredToolDef>;
-}
-
-function getRegisteredTools(
-  server: unknown,
-): Record<string, RegisteredToolDef> {
-  return (server as McpServerWithInternals)._registeredTools;
-}
 
 describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
   const testUserId = "usr_agent_auth_test_user";
@@ -91,11 +72,10 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
 
   describe("Server-Side Scope Enforcement on MCP Tools", () => {
     it("rejects tool execution when scopes is undefined (fail-closed scope enforcement)", async () => {
-      const server = await createCalendarMcpServer({ sub: testUserId });
-      const tools = getRegisteredTools(server);
+      const tools = await mcpTools({ sub: testUserId });
 
       // resolve_user requires calendar.readonly
-      const res = await tools.resolve_user.handler({ name: "NonExistent" });
+      const res = await tools.resolve_user({ query: "NonExistent" });
       expect(res.isError).toBe(true);
       expect(res.structuredContent?.code).toBe("insufficient_scope");
       expect(res.structuredContent?.required_scope).toBe("calendar.readonly");
@@ -103,14 +83,13 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
 
     it("rejects tool execution with insufficient_scope error code when required scope is missing", async () => {
       // Empty scopes: agent has no permissions granted
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         agentId: "agent_zero_permissions",
         scopes: [],
       });
-      const tools = getRegisteredTools(server);
 
-      const res = await tools.resolve_user.handler({ name: "Test" });
+      const res = await tools.resolve_user({ query: "Test" });
       expect(res.isError).toBe(true);
       expect(res.structuredContent?.code).toBe("insufficient_scope");
       expect(res.structuredContent?.required_scope).toBe("calendar.readonly");
@@ -119,60 +98,57 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
     });
 
     it("allows tool execution when exact scope is granted", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         agentId: "agent_rooms_access",
         scopes: ["rooms.reservation"],
       });
-      const tools = getRegisteredTools(server);
 
       // rooms.reservation is satisfied
-      const res = await tools.list_meeting_rooms.handler({});
+      const res = await tools.list_meeting_rooms({});
       expect(res.isError).toBeFalsy();
 
       // But calendar.readonly is not satisfied
-      const failRes = await tools.resolve_user.handler({ name: "Test" });
+      const failRes = await tools.resolve_user({ query: "Test" });
       expect(failRes.isError).toBe(true);
       expect(failRes.structuredContent?.code).toBe("insufficient_scope");
     });
 
     it("satisfies child scopes through scope hierarchy implication", async () => {
       // calendar.events implies calendar.readonly
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         agentId: "agent_calendar_events",
         scopes: ["calendar.events"],
       });
-      const tools = getRegisteredTools(server);
 
       // resolve_user requires calendar.readonly, which should pass via calendar.events
-      const res = await tools.resolve_user.handler({ name: "Test" });
+      const res = await tools.resolve_user({ query: "Test" });
       expect(res.isError).toBeFalsy();
 
       // tasks.write implies tasks.readonly: list_tasks passes scope check (fails on team lookup, not scope)
-      const taskServer = await createCalendarMcpServer({
+      const taskTools = await mcpTools({
         sub: testUserId,
         agentId: "agent_task_writer",
         scopes: ["tasks.write"],
       });
-      const taskTools = getRegisteredTools(taskServer);
 
-      await expect(
-        taskTools.list_tasks.handler({ teamId: "none" }),
-      ).rejects.toThrow("not found");
+      const taskRes = await taskTools.list_tasks({ teamId: "none" });
+      expect(taskRes.isError).toBe(true);
+      expect(taskRes.content[0].text).toContain("not found");
+      expect(taskRes.structuredContent?.code).not.toBe("insufficient_scope");
     });
 
     it("strictly separates destructive delete operations from write/manage scopes", async () => {
       // Agent only has write/manage scopes, NOT delete scopes
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         agentId: "agent_write_only",
         scopes: ["tasks.write", "projects.manage", "teams.manage"],
       });
-      const tools = getRegisteredTools(server);
 
       // delete_task must be rejected with insufficient_scope for tasks.delete
-      const deleteTaskRes = await tools.delete_task.handler({
+      const deleteTaskRes = await tools.delete_task({
         taskId: "task_123",
       });
       expect(deleteTaskRes.isError).toBe(true);
@@ -182,7 +158,7 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
       );
 
       // delete_project must be rejected with insufficient_scope for projects.delete
-      const deleteProjRes = await tools.delete_project.handler({
+      const deleteProjRes = await tools.delete_project({
         projectId: "proj_123",
       });
       expect(deleteProjRes.isError).toBe(true);
@@ -192,7 +168,7 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
       );
 
       // delete_team must be rejected with insufficient_scope for teams.delete
-      const deleteTeamRes = await tools.delete_team.handler({
+      const deleteTeamRes = await tools.delete_team({
         teamId: "team_123",
       });
       expect(deleteTeamRes.isError).toBe(true);
@@ -204,18 +180,18 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
 
     it("enforces rooms.reservation when booking or rescheduling with room parameters", async () => {
       // Agent only has calendar.events, not rooms.reservation
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         agentId: "agent_cal_only",
         scopes: ["calendar.events"],
       });
-      const tools = getRegisteredTools(server);
 
       // book_meeting with roomEmail requires rooms.reservation
-      const bookRes = await tools.book_meeting.handler({
+      const bookRes = await tools.book_meeting({
         summary: "Sprint Planning",
-        startTime: "2026-11-04T10:00:00Z",
-        endTime: "2026-11-04T11:00:00Z",
+        start: "2026-11-04T10:00:00Z",
+        end: "2026-11-04T11:00:00Z",
+        attendees: [],
         roomEmail: "conference-room-a@scylla.work",
       });
       expect(bookRes.isError).toBe(true);
@@ -225,10 +201,10 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
       );
 
       // reschedule_meeting with roomEmail requires rooms.reservation
-      const reschedRes = await tools.reschedule_meeting.handler({
+      const reschedRes = await tools.reschedule_meeting({
         eventId: "evt_123",
-        startTime: "2026-11-04T14:00:00Z",
-        endTime: "2026-11-04T15:00:00Z",
+        newStart: "2026-11-04T14:00:00Z",
+        newEnd: "2026-11-04T15:00:00Z",
         roomEmail: "conference-room-b@scylla.work",
       });
       expect(reschedRes.isError).toBe(true);
@@ -239,30 +215,28 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
     });
 
     it("satisfies all scopes when wildcard '*' or domain wildcard is granted", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         agentId: "agent_full_admin",
         scopes: ["*"],
       });
-      const tools = getRegisteredTools(server);
 
-      const userRes = await tools.resolve_user.handler({ name: "Test" });
+      const userRes = await tools.resolve_user({ query: "Test" });
       expect(userRes.isError).toBeFalsy();
 
-      const roomsRes = await tools.list_meeting_rooms.handler({});
+      const roomsRes = await tools.list_meeting_rooms({});
       expect(roomsRes.isError).toBeFalsy();
     });
 
     it("enforces scope boundaries on teams, projects, and tasks", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         agentId: "agent_teams_only",
         scopes: ["teams.manage"],
       });
-      const tools = getRegisteredTools(server);
 
       // teams.manage should pass for team tools
-      const teamRes = await tools.get_team.handler({
+      const teamRes = await tools.get_team({
         teamId: "nonexistent_team",
       });
       // Might return not found or error, but NOT insufficient_scope
@@ -271,7 +245,7 @@ describe("MCP Agent Auth & Server-Side Scope Enforcement (#36)", () => {
       }
 
       // But task tools require tasks.readonly
-      const taskRes = await tools.list_tasks.handler({ teamId: "some_team" });
+      const taskRes = await tools.list_tasks({ teamId: "some_team" });
       expect(taskRes.isError).toBe(true);
       expect(taskRes.structuredContent?.code).toBe("insufficient_scope");
       expect(taskRes.structuredContent?.required_scope).toBe("tasks.readonly");

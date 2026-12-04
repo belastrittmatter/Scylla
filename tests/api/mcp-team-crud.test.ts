@@ -1,19 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from "bun:test";
-import { createCalendarMcpServer } from "@/app/api/mcp/route";
+import { mcpTools } from "../test-utils/mcp-client";
 import { db, user } from "@/db";
 import { eq, inArray } from "drizzle-orm";
-
-interface RegisteredToolDef {
-  handler: (args: Record<string, unknown>) => Promise<{
-    content: Array<{ type: string; text: string }>;
-    isError?: boolean;
-  }>;
-}
-
-function getTools(server: unknown): Record<string, RegisteredToolDef> {
-  return (server as { _registeredTools: Record<string, RegisteredToolDef> })
-    ._registeredTools;
-}
 
 describe("MCP Team CRUD Tools Suite", () => {
   const ownerId = "usr_team_crud_owner";
@@ -50,32 +38,29 @@ describe("MCP Team CRUD Tools Suite", () => {
   });
 
   it("registers all 7 team CRUD tools", async () => {
-    const server = await createCalendarMcpServer({ sub: ownerId });
-    const tools = getTools(server);
-    expect(tools["create_team"]).toBeDefined();
-    expect(tools["get_team"]).toBeDefined();
-    expect(tools["update_team"]).toBeDefined();
-    expect(tools["delete_team"]).toBeDefined();
-    expect(tools["add_team_member"]).toBeDefined();
-    expect(tools["remove_team_member"]).toBeDefined();
-    expect(tools["update_team_member_role"]).toBeDefined();
+    const tools = await mcpTools({ sub: ownerId });
+    expect(tools.create_team).toBeDefined();
+    expect(tools.get_team).toBeDefined();
+    expect(tools.update_team).toBeDefined();
+    expect(tools.delete_team).toBeDefined();
+    expect(tools.add_team_member).toBeDefined();
+    expect(tools.remove_team_member).toBeDefined();
+    expect(tools.update_team_member_role).toBeDefined();
   });
 
   it("manages complete team lifecycle with role-based permissions", async () => {
-    const ownerServer = await createCalendarMcpServer({
+    const ownerTools = await mcpTools({
       sub: ownerId,
       scopes: ["*"],
     });
-    const strangerServer = await createCalendarMcpServer({
+    const strangerTools = await mcpTools({
       sub: strangerId,
       scopes: ["*"],
     });
-    const ownerTools = getTools(ownerServer);
-    const strangerTools = getTools(strangerServer);
 
     const uid = Math.random().toString(36).substring(2, 7);
     // 1. create_team
-    const createRes = await ownerTools["create_team"].handler({
+    const createRes = await ownerTools.create_team({
       name: `Core Platform Team ${uid}`,
       description: "Platform engineering and infrastructure",
     });
@@ -86,17 +71,17 @@ describe("MCP Team CRUD Tools Suite", () => {
     expect(createdData.team.ownerId).toBe(ownerId);
 
     // 2. get_team by owner
-    const getRes = await ownerTools["get_team"].handler({ teamId });
+    const getRes = await ownerTools.get_team({ teamId });
     expect(getRes.isError).toBeFalsy();
     const getData = JSON.parse(getRes.content[0].text);
     expect(getData.team.memberCount).toBe(1);
 
     // 3. get_team by stranger should fail
-    const strangerGet = await strangerTools["get_team"].handler({ teamId });
+    const strangerGet = await strangerTools.get_team({ teamId });
     expect(strangerGet.isError).toBe(true);
 
     // 4. update_team by owner
-    const updateRes = await ownerTools["update_team"].handler({
+    const updateRes = await ownerTools.update_team({
       teamId,
       name: "Core Infrastructure Team",
     });
@@ -105,14 +90,14 @@ describe("MCP Team CRUD Tools Suite", () => {
     expect(updatedData.team.name).toBe("Core Infrastructure Team");
 
     // 5. update_team by stranger should fail
-    const strangerUpdate = await strangerTools["update_team"].handler({
+    const strangerUpdate = await strangerTools.update_team({
       teamId,
       name: "Hacked Team",
     });
     expect(strangerUpdate.isError).toBe(true);
 
     // 6. add_team_member
-    const addRes = await ownerTools["add_team_member"].handler({
+    const addRes = await ownerTools.add_team_member({
       teamId,
       userId: memberId,
       role: "member",
@@ -120,7 +105,7 @@ describe("MCP Team CRUD Tools Suite", () => {
     expect(addRes.isError).toBeFalsy();
 
     // 7. update_team_member_role
-    const roleRes = await ownerTools["update_team_member_role"].handler({
+    const roleRes = await ownerTools.update_team_member_role({
       teamId,
       userId: memberId,
       role: "admin",
@@ -130,27 +115,27 @@ describe("MCP Team CRUD Tools Suite", () => {
     expect(roleData.member.role).toBe("admin");
 
     // 8. remove_team_member (owner cannot be removed)
-    const removeOwnerRes = await ownerTools["remove_team_member"].handler({
+    const removeOwnerRes = await ownerTools.remove_team_member({
       teamId,
       userId: ownerId,
     });
     expect(removeOwnerRes.isError).toBe(true);
 
     // 9. remove_team_member (remove added member)
-    const removeMemberRes = await ownerTools["remove_team_member"].handler({
+    const removeMemberRes = await ownerTools.remove_team_member({
       teamId,
       userId: memberId,
     });
     expect(removeMemberRes.isError).toBeFalsy();
 
     // 10. delete_team by stranger fails
-    const strangerDelete = await strangerTools["delete_team"].handler({
+    const strangerDelete = await strangerTools.delete_team({
       teamId,
     });
     expect(strangerDelete.isError).toBe(true);
 
     // 11. delete_team by owner succeeds
-    const deleteRes = await ownerTools["delete_team"].handler({ teamId });
+    const deleteRes = await ownerTools.delete_team({ teamId });
     expect(deleteRes.isError).toBeFalsy();
   });
 });

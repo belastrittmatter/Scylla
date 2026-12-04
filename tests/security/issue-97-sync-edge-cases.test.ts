@@ -4,7 +4,7 @@ import { user, account, booking } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { GoogleCalendarService } from "@/services/google-calendar";
 import { GET as calendarGet } from "@/app/api/calendar/route";
-import { createCalendarMcpServer } from "@/app/api/mcp/route";
+import { mcpTools } from "../test-utils/mcp-client";
 import { reconcileDeletedGoogleEvents } from "@/utils/calendar-sync-reconciler";
 
 // Edge cases from review of #97; split from issue-97-calendar-sync-resilience.test.ts (300-line guardrail).
@@ -220,24 +220,11 @@ describe("Issue #97 sync edge cases", () => {
       new Error("Google Calendar listEvents failed with HTTP 500"),
     );
     try {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: userId,
         scopes: ["*"],
       });
-      const tools = (
-        server as unknown as {
-          _registeredTools: Record<
-            string,
-            {
-              handler: (args: Record<string, unknown>) => Promise<{
-                isError?: boolean;
-                content: Array<{ text: string }>;
-              }>;
-            }
-          >;
-        }
-      )._registeredTools;
-      const res = await tools["get_my_agenda"].handler({ date: "2026-10-20" });
+      const res = await tools.get_my_agenda({ date: "2026-10-20" });
       expect(res.isError).toBe(true);
       expect(res.content[0].text).toContain("could not fetch Google Calendar");
     } finally {

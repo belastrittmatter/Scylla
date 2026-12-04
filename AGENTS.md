@@ -2,7 +2,7 @@
 
 Google Calendar scheduling app plus an MCP server (`/api/mcp`) that lets AI agents find slots, book meetings and manage teams, projects and tasks on a user's behalf. Keep this file short: details live in `docs/domains/` and `docs/adr/`; open the linked domain doc before changing that domain.
 
-Stack: Next.js 16.4.5 App Router, React 19.3, TypeScript strict, Tailwind, Bun 1.4.4 (pinned in CI), Drizzle ORM + Postgres, better-auth 1.7.16 (+ OAuth provider, agent-auth), `@modelcontextprotocol/sdk`, Zod.
+Stack: Next.js 16.4.5 App Router, React 19.3, TypeScript strict, Tailwind, Bun 1.4.4 (pinned in CI), Drizzle ORM + Postgres, better-auth 1.7.29 (+ OAuth provider, agent-auth), `@modelcontextprotocol/server`, Zod.
 
 ## Commands
 

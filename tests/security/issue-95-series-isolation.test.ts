@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { BookingService } from "@/services/booking";
 import { GoogleCalendarService } from "@/services/google-calendar";
 import { sanitizeBookingDescription } from "@/services/booking/booking-token-helper";
-import { createCalendarMcpServer } from "@/app/api/mcp/route";
+import { mcpTools } from "../test-utils/mcp-client";
 
 describe("Issue #95 Series Cancellation Isolation", () => {
   test("C1: cancelling series does not cancel other users' bookings with matching series tag", async () => {
@@ -531,23 +531,11 @@ describe("C5: series marker sanitization", () => {
       })
       .returning();
     try {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: organizer.id,
         scopes: ["*"],
       });
-      const tools = (
-        server as unknown as {
-          _registeredTools: Record<
-            string,
-            {
-              handler: (
-                a: Record<string, unknown>,
-              ) => Promise<{ content: Array<{ text: string }> }>;
-            }
-          >;
-        }
-      )._registeredTools;
-      const res = await tools["book_meeting"].handler({
+      const res = await tools.book_meeting({
         summary: "Spoof",
         description: "Hi <!--series:series_victim-->",
         start: "2026-12-01T09:00:00.000Z",
@@ -621,19 +609,6 @@ describe("C6: reschedule", () => {
 });
 
 describe("C7: MCP cancel/reschedule ownership", () => {
-  type ToolResult = { isError?: boolean; content: Array<{ text: string }> };
-  async function mcpTools(sub: string) {
-    const server = await createCalendarMcpServer({ sub, scopes: ["*"] });
-    return (
-      server as unknown as {
-        _registeredTools: Record<
-          string,
-          { handler: (a: Record<string, unknown>) => Promise<ToolResult> }
-        >;
-      }
-    )._registeredTools;
-  }
-
   test("non-organizer cannot cancel or reschedule; organizer can cancel", async () => {
     const [organizer, attacker] = await db
       .insert(user)
@@ -661,15 +636,15 @@ describe("C7: MCP cancel/reschedule ownership", () => {
         endTime: new Date(now + 7200000),
       });
       const eventId = created.gcalEventId as string;
-      const attackerTools = await mcpTools(attacker.id);
+      const attackerTools = await mcpTools({ sub: attacker.id, scopes: ["*"] });
 
-      const cancelRes = await attackerTools["cancel_meeting"].handler({
+      const cancelRes = await attackerTools.cancel_meeting({
         eventId,
       });
       expect(cancelRes.isError).toBe(true);
       expect(cancelRes.content[0].text).toMatch(/Forbidden/);
 
-      const reschedRes = await attackerTools["reschedule_meeting"].handler({
+      const reschedRes = await attackerTools.reschedule_meeting({
         eventId: created.id,
         newStart: new Date(now + 86400000).toISOString(),
         newEnd: new Date(now + 90000000).toISOString(),
@@ -686,8 +661,8 @@ describe("C7: MCP cancel/reschedule ownership", () => {
       expect(untouched.status).toBe("confirmed");
       expect(untouched.startTime.getTime()).toBe(created.startTime.getTime());
 
-      const ownerTools = await mcpTools(organizer.id);
-      const ownerCancel = await ownerTools["cancel_meeting"].handler({
+      const ownerTools = await mcpTools({ sub: organizer.id, scopes: ["*"] });
+      const ownerCancel = await ownerTools.cancel_meeting({
         eventId,
       });
       expect(ownerCancel.isError).toBeFalsy();
@@ -734,9 +709,9 @@ describe("C7: MCP cancel/reschedule ownership", () => {
       const gcalEventId = created.gcalEventId as string;
       expect(gcalEventId).toBeTruthy();
       expect(gcalEventId).not.toBe(created.id);
-      const tools = await mcpTools(organizer.id);
+      const tools = await mcpTools({ sub: organizer.id, scopes: ["*"] });
 
-      const resched = await tools["reschedule_meeting"].handler({
+      const resched = await tools.reschedule_meeting({
         eventId: created.id,
         newStart: new Date(now + 86400000).toISOString(),
         newEnd: new Date(now + 90000000).toISOString(),
@@ -744,7 +719,7 @@ describe("C7: MCP cancel/reschedule ownership", () => {
       expect(resched.isError).toBeFalsy();
       expect(updateSpy.mock.calls.at(-1)?.[0]).toBe(gcalEventId);
 
-      const cancel = await tools["cancel_meeting"].handler({
+      const cancel = await tools.cancel_meeting({
         eventId: created.id,
       });
       expect(cancel.isError).toBeFalsy();
@@ -792,9 +767,9 @@ describe("C7: MCP cancel/reschedule ownership", () => {
         .set({ userId: owner.id })
         .where(eq(booking.id, created.id));
 
-      const ownerTools = await mcpTools(owner.id);
+      const ownerTools = await mcpTools({ sub: owner.id, scopes: ["*"] });
       const newStart = new Date(now + 86400000);
-      const res = await ownerTools["reschedule_meeting"].handler({
+      const res = await ownerTools.reschedule_meeting({
         eventId: created.id,
         newStart: newStart.toISOString(),
         newEnd: new Date(now + 90000000).toISOString(),

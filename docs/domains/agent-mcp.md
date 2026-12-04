@@ -57,8 +57,8 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 - `/api/mcp`, `/api/agents/*` and `/.well-known/*` are not in the proxy's `PROTECTED_API_PREFIXES`; auth is entirely in the handlers.
 - Consent must use the dedicated `createAuthClient({ disableDefaultFetchPlugins: true, plugins: [oauthProviderClient()] })` in `use-consent-form.ts`; hand-rolled `fetch` loses the signed `oauth_query` ("missing oauth query"). The global `authClient` must keep its default fetch plugins.
 - After editing `src/components/mcp-ui/**` run `bun run build:mcp-ui` and commit `src/utils/mcp-ui-bundle.json`; otherwise production serves the old UI. `bun run build` also rewrites it (revert the drift).
-- `reschedule_meeting`/`cancel_meeting` on an event id with no booking row edit the raw Google event (`tools/booking-unmanaged.ts`): caller's own `primary` calendar and token, organizer only, no room/booking checks. Booking tool errors give Google's status + reason, never the body.
-- Tests and `scripts/test-mcp-tools.ts` read the SDK's private `_registeredTools`. `schedule-tools.ts` still imports `@/db` directly (layer-rule debt, in `LAYER_ALLOWLIST`). Other tools go through services (`booking-tools.ts`: `BookingService`).
+- `reschedule_meeting`/`cancel_meeting` on an event id with no booking row edit the raw Google event (`tools/booking-unmanaged.ts`): caller's own `primary` calendar and token, organizer only, no room/booking checks. Errors give Google's status + reason, never the body.
+- Tool tests go through the protocol (`tests/test-utils/mcp-client.ts`), so Zod validation runs; `scripts/test-mcp-tools.ts` and some booking tests read private `_registeredTools`. `schedule-tools.ts` imports `@/db` directly (debt, in `LAYER_ALLOWLIST`); other tools use services.
 
 ## Related ADRs
 

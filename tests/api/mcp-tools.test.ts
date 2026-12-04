@@ -7,7 +7,7 @@ import {
   afterAll,
   spyOn,
 } from "bun:test";
-import { createCalendarMcpServer } from "@/app/api/mcp/route";
+import { connectMcpClient, mcpTools } from "../test-utils/mcp-client";
 import {
   buildScheduleComparisonMarkdown,
   buildPersonalCalendarMarkdown,
@@ -25,24 +25,9 @@ import { TeamService } from "@/services/team/team-service";
 import { team, teamMember } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
-interface RegisteredToolDef {
-  description?: string;
-  parameters?: unknown;
-  handler: (args: Record<string, unknown>) => Promise<{
-    content: Array<{ type: string; text: string; resource?: unknown }>;
-    isError?: boolean;
-    structuredContent?: Record<string, unknown>;
-  }>;
-}
-
-interface McpServerWithInternals {
-  _registeredTools: Record<string, RegisteredToolDef>;
-}
-
-function getRegisteredTools(
-  server: unknown,
-): Record<string, RegisteredToolDef> {
-  return (server as McpServerWithInternals)._registeredTools;
+function promptText(result: { messages: Array<{ content: unknown }> }) {
+  const content = result.messages[0].content as { text?: string };
+  return content.text ?? "";
 }
 
 describe("MCP Tools & Utilities Suite", () => {
@@ -98,43 +83,42 @@ describe("MCP Tools & Utilities Suite", () => {
   });
 
   it("registers all required MCP tools on the server", async () => {
-    const server = await createCalendarMcpServer({
+    const registeredTools = await mcpTools({
       sub: testUserId,
       scopes: ["*"],
     });
-    const registeredTools = getRegisteredTools(server);
 
     expect(registeredTools).toBeDefined();
-    expect(registeredTools["resolve_user"]).toBeDefined();
-    expect(registeredTools["list_meeting_rooms"]).toBeDefined();
-    expect(registeredTools["list_event_types"]).toBeDefined();
-    expect(registeredTools["find_common_meeting_slots"]).toBeDefined();
-    expect(registeredTools["compare_schedules"]).toBeDefined();
-    expect(registeredTools["book_meeting"]).toBeDefined();
-    expect(registeredTools["reschedule_meeting"]).toBeDefined();
-    expect(registeredTools["cancel_meeting"]).toBeDefined();
-    expect(registeredTools["get_my_agenda"]).toBeDefined();
-    expect(registeredTools["create_shareable_booking_link"]).toBeDefined();
-    expect(registeredTools["list_teams"]).toBeDefined();
-    expect(registeredTools["list_projects"]).toBeDefined();
-    expect(registeredTools["create_project"]).toBeDefined();
-    expect(registeredTools["list_tasks"]).toBeDefined();
-    expect(registeredTools["create_task"]).toBeDefined();
-    expect(registeredTools["update_task"]).toBeDefined();
-    expect(registeredTools["get_task_board"]).toBeDefined();
-    expect(registeredTools["get_active_tasks"]).toBeDefined();
-    expect(registeredTools["get_task_timeline"]).toBeDefined();
+    expect(registeredTools.resolve_user).toBeDefined();
+    expect(registeredTools.list_meeting_rooms).toBeDefined();
+    expect(registeredTools.list_event_types).toBeDefined();
+    expect(registeredTools.find_common_meeting_slots).toBeDefined();
+    expect(registeredTools.compare_schedules).toBeDefined();
+    expect(registeredTools.book_meeting).toBeDefined();
+    expect(registeredTools.reschedule_meeting).toBeDefined();
+    expect(registeredTools.cancel_meeting).toBeDefined();
+    expect(registeredTools.get_my_agenda).toBeDefined();
+    expect(registeredTools.create_shareable_booking_link).toBeDefined();
+    expect(registeredTools.list_teams).toBeDefined();
+    expect(registeredTools.list_projects).toBeDefined();
+    expect(registeredTools.create_project).toBeDefined();
+    expect(registeredTools.list_tasks).toBeDefined();
+    expect(registeredTools.create_task).toBeDefined();
+    expect(registeredTools.update_task).toBeDefined();
+    expect(registeredTools.get_task_board).toBeDefined();
+    expect(registeredTools.get_active_tasks).toBeDefined();
+    expect(registeredTools.get_task_timeline).toBeDefined();
   }, 15000);
 
   describe("resolve_user tool", () => {
     it("resolves a user by nickname or partial name", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["resolve_user"];
+      const tool = tools.resolve_user;
 
-      const res = await tool.handler({ query: "sarah", limit: 5 });
+      const res = await tool({ query: "sarah", limit: 5 });
       expect(res.content).toBeDefined();
       expect(res.content[0].type).toBe("text");
 
@@ -146,13 +130,13 @@ describe("MCP Tools & Utilities Suite", () => {
     }, 15000);
 
     it("handles queries with no matches gracefully", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["resolve_user"];
+      const tool = tools.resolve_user;
 
-      const res = await tool.handler({
+      const res = await tool({
         query: "xyz_nonexistent_person_999",
         limit: 5,
       });
@@ -165,13 +149,13 @@ describe("MCP Tools & Utilities Suite", () => {
 
   describe("find_common_meeting_slots tool with nickname resolution", () => {
     it("resolves nicknames in attendees list and computes conflict-free slots", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["find_common_meeting_slots"];
+      const tool = tools.find_common_meeting_slots;
 
-      const res = await tool.handler({
+      const res = await tool({
         attendees: ["me", "sarah"], // 'me' + nickname without @
         durationMinutes: 30,
         startDate: "2026-10-20T08:00:00.000Z",
@@ -195,17 +179,17 @@ describe("MCP Tools & Utilities Suite", () => {
     }, 15000);
 
     it("deduplicates freeBusy and directory lookups across multiple attendees and preloads room busy intervals", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["find_common_meeting_slots"];
+      const tool = tools.find_common_meeting_slots;
 
       const freeBusySpy = spyOn(GoogleCalendarService, "getFreeBusy");
       const searchSpy = spyOn(UserService, "searchTeammates");
 
       try {
-        const res = await tool.handler({
+        const res = await tool({
           attendees: ["me", "sarah", "SARAH@example.com"],
           durationMinutes: 30,
           startDate: "2026-10-20T08:00:00.000Z",
@@ -230,13 +214,13 @@ describe("MCP Tools & Utilities Suite", () => {
     }, 15000);
 
     it("rejects attendees who are not teammates (#96)", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["find_common_meeting_slots"];
+      const tool = tools.find_common_meeting_slots;
 
-      const res = await tool.handler({
+      const res = await tool({
         attendees: ["me", "outsider@other-tenant.test"],
         durationMinutes: 30,
         startDate: "2026-10-20T08:00:00.000Z",
@@ -250,13 +234,13 @@ describe("MCP Tools & Utilities Suite", () => {
 
   describe("compare_schedules tool", () => {
     it("compares schedules and generates formatted Markdown card", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["compare_schedules"];
+      const tool = tools.compare_schedules;
 
-      const res = await tool.handler({
+      const res = await tool({
         targetUser: "sarah",
         date: "2026-10-20",
         durationMinutes: 30,
@@ -273,13 +257,13 @@ describe("MCP Tools & Utilities Suite", () => {
     }, 15000);
 
     it("returns error message when target nickname is unknown and not an email", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["compare_schedules"];
+      const tool = tools.compare_schedules;
 
-      const res = await tool.handler({
+      const res = await tool({
         targetUser: "unknown_coworker_404",
         date: "2026-10-20",
       });
@@ -291,13 +275,13 @@ describe("MCP Tools & Utilities Suite", () => {
     }, 15000);
 
     it("rejects a target who is not a teammate (#96)", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["compare_schedules"];
+      const tool = tools.compare_schedules;
 
-      const res = await tool.handler({
+      const res = await tool({
         targetUser: "outsider@other-tenant.test",
         date: "2026-10-20",
       });
@@ -307,13 +291,13 @@ describe("MCP Tools & Utilities Suite", () => {
     }, 15000);
 
     it("incorporates roomId and suggestedTitle into schedule comparison and UI", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["compare_schedules"];
+      const tool = tools.compare_schedules;
 
-      const res = await tool.handler({
+      const res = await tool({
         targetUser: "sarah",
         date: "2026-10-20",
         roomId: "room_1",
@@ -338,22 +322,22 @@ describe("MCP Tools & Utilities Suite", () => {
 
   describe("create_shareable_booking_link tool", () => {
     it("refuses to create a link without an authenticated user", async () => {
-      const server = await createCalendarMcpServer({ scopes: ["*"] });
-      const tool = getRegisteredTools(server)["create_shareable_booking_link"];
+      const tools = await mcpTools({ scopes: ["*"] });
+      const tool = tools.create_shareable_booking_link;
 
-      const res = await tool.handler({ title: "Orphan Link" });
+      const res = await tool({ title: "Orphan Link" });
 
       expect(res.isError).toBe(true);
     });
 
     it("generates a shareable booking link with slug and markdown link", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["create_shareable_booking_link"];
+      const tool = tools.create_shareable_booking_link;
 
-      const res = await tool.handler({
+      const res = await tool({
         title: "Product Design Review",
         description: "Discussing v2 UI wireframes and token styles",
         durationMinutes: 45,
@@ -373,13 +357,13 @@ describe("MCP Tools & Utilities Suite", () => {
     }, 15000);
 
     it("rejects members who are not the organizer's teammates", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["create_shareable_booking_link"];
+      const tool = tools.create_shareable_booking_link;
 
-      const res = await tool.handler({
+      const res = await tool({
         title: "Leak Attempt",
         memberEmails: ["stranger-94@other-tenant.com"],
       });
@@ -391,13 +375,13 @@ describe("MCP Tools & Utilities Suite", () => {
 
   describe("book_meeting tool with smart attendee resolution", () => {
     it("resolves nickname attendees and books Google Calendar meeting", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["book_meeting"];
+      const tool = tools.book_meeting;
 
-      const res = await tool.handler({
+      const res = await tool({
         summary: "Quarterly Planning Sync",
         description: "Review MCP deliverables and timeline",
         start: "2026-10-20T14:00:00.000Z",
@@ -421,11 +405,10 @@ describe("MCP Tools & Utilities Suite", () => {
     }, 15000);
 
     it("links meeting to project and updates via reschedule_meeting tool", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tools = getRegisteredTools(server);
 
       // Ensure test team exists with unique name/slug
       const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
@@ -436,7 +419,7 @@ describe("MCP Tools & Utilities Suite", () => {
       });
 
       // Create a test project via MCP tool
-      const projRes = await tools["create_project"].handler({
+      const projRes = await tools.create_project({
         teamId: testTeam.id,
         name: "Calendar MCP Integration",
         slug: `cal-mcp-${uniqueSuffix}`,
@@ -444,7 +427,7 @@ describe("MCP Tools & Utilities Suite", () => {
       const projData = JSON.parse(projRes.content[0].text);
 
       // Book meeting linked to project
-      const bookRes = await tools["book_meeting"].handler({
+      const bookRes = await tools.book_meeting({
         summary: "Sprint Kickoff",
         description: "Initial sprint discussion",
         start: "2026-10-21T09:00:00.000Z",
@@ -460,7 +443,7 @@ describe("MCP Tools & Utilities Suite", () => {
       expect(booked.summary).toContain("[Calendar MCP Integration]");
 
       // Reschedule and verify project link is retained or updated
-      const reschedRes = await tools["reschedule_meeting"].handler({
+      const reschedRes = await tools.reschedule_meeting({
         eventId: booked.eventId,
         newStart: "2026-10-21T10:00:00.000Z",
         newEnd: "2026-10-21T11:00:00.000Z",
@@ -611,13 +594,13 @@ describe("MCP Tools & Utilities Suite", () => {
 
   describe("get_my_agenda tool with Markdown agenda output", () => {
     it("returns Markdown agenda calendar", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["get_my_agenda"];
+      const tool = tools.get_my_agenda;
 
-      const res = await tool.handler({
+      const res = await tool({
         date: "2026-10-20",
         days: 7,
       });
@@ -647,13 +630,13 @@ describe("MCP Tools & Utilities Suite", () => {
     });
 
     it("list_teams returns teams accessible to user", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const tool = getRegisteredTools(server)["list_teams"];
+      const tool = tools.list_teams;
 
-      const res = await tool.handler({});
+      const res = await tool({});
       expect(res.content).toBeDefined();
 
       const parsed = JSON.parse(res.content[0].text);
@@ -664,15 +647,15 @@ describe("MCP Tools & Utilities Suite", () => {
     });
 
     it("create_project and list_projects manage team projects", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const createProjectTool = getRegisteredTools(server)["create_project"];
-      const listProjectsTool = getRegisteredTools(server)["list_projects"];
+      const createProjectTool = tools.create_project;
+      const listProjectsTool = tools.list_projects;
 
       const projName = `Backend Optimization ${Date.now()}`;
-      const createRes = await createProjectTool.handler({
+      const createRes = await createProjectTool({
         teamId: testTeamId,
         name: projName,
         description: "Improve response latency",
@@ -683,7 +666,7 @@ describe("MCP Tools & Utilities Suite", () => {
       expect(createdParsed.project.id).toBeDefined();
       expect(createdParsed.project.name).toBe(projName);
 
-      const listRes = await listProjectsTool.handler({
+      const listRes = await listProjectsTool({
         teamId: testTeamId,
         status: "active",
       });
@@ -697,18 +680,18 @@ describe("MCP Tools & Utilities Suite", () => {
     });
 
     it("create_task, list_tasks, update_task, and get_task_board lifecycle", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const createProjectTool = getRegisteredTools(server)["create_project"];
-      const createTaskTool = getRegisteredTools(server)["create_task"];
-      const listTasksTool = getRegisteredTools(server)["list_tasks"];
-      const updateTaskTool = getRegisteredTools(server)["update_task"];
-      const getBoardTool = getRegisteredTools(server)["get_task_board"];
+      const createProjectTool = tools.create_project;
+      const createTaskTool = tools.create_task;
+      const listTasksTool = tools.list_tasks;
+      const updateTaskTool = tools.update_task;
+      const getBoardTool = tools.get_task_board;
 
       // Setup a project for testTeamId
-      const projRes = await createProjectTool.handler({
+      const projRes = await createProjectTool({
         teamId: testTeamId,
         name: `Core Project ${Date.now()}`,
         status: "active",
@@ -717,7 +700,7 @@ describe("MCP Tools & Utilities Suite", () => {
       const testProjectId = projParsed.project.id;
 
       // 1a. If user/client does not specify which project, create_task returns project options to select from
-      const noProjRes = await createTaskTool.handler({
+      const noProjRes = await createTaskTool({
         teamId: testTeamId,
         title: "Implement MCP Task Tools",
       });
@@ -731,7 +714,7 @@ describe("MCP Tools & Utilities Suite", () => {
       ).toBe(true);
 
       // 1b. Create Task with required projectId
-      const createRes = await createTaskTool.handler({
+      const createRes = await createTaskTool({
         teamId: testTeamId,
         projectId: testProjectId,
         title: "Implement MCP Task Tools",
@@ -749,7 +732,7 @@ describe("MCP Tools & Utilities Suite", () => {
       expect(createdParsed.task.assigneeId).toBe(testUserId);
 
       // 2. List Tasks (with direct user & priority filtering, optional teamId)
-      const listRes = await listTasksTool.handler({
+      const listRes = await listTasksTool({
         user: "me",
         status: "todo",
         priority: "high",
@@ -760,7 +743,7 @@ describe("MCP Tools & Utilities Suite", () => {
       ).toBe(true);
 
       // 3a. If user wants to update/assign project without specifying which project, update_task returns options
-      const updateNoProjRes = await updateTaskTool.handler({
+      const updateNoProjRes = await updateTaskTool({
         taskId,
         projectId: "",
       });
@@ -769,7 +752,7 @@ describe("MCP Tools & Utilities Suite", () => {
       expect(updateNoProjParsed.projects.length).toBeGreaterThan(0);
 
       // 3b. Update Task
-      const updateRes = await updateTaskTool.handler({
+      const updateRes = await updateTaskTool({
         taskId,
         status: "in_progress",
         title: "Implement MCP Task Tools (In Progress)",
@@ -781,7 +764,7 @@ describe("MCP Tools & Utilities Suite", () => {
       );
 
       // 4. Get Task Board View
-      const boardRes = await getBoardTool.handler({
+      const boardRes = await getBoardTool({
         teamId: testTeamId,
       });
       expect(boardRes.content.length).toBeGreaterThanOrEqual(2);
@@ -791,38 +774,37 @@ describe("MCP Tools & Utilities Suite", () => {
       );
 
       // 5. Reject cross-team projectId on create_task and update_task
-      await expect(
-        createTaskTool.handler({
-          teamId: testTeamId,
-          title: "Invalid Project Task",
-          projectId: "proj_nonexistent_other_team",
-        }),
-      ).rejects.toThrow("not found in team");
+      const badCreate = await createTaskTool({
+        teamId: testTeamId,
+        title: "Invalid Project Task",
+        projectId: "proj_nonexistent_other_team",
+      });
+      expect(badCreate.isError).toBe(true);
+      expect(badCreate.content[0].text).toContain("not found in team");
 
-      await expect(
-        updateTaskTool.handler({
-          taskId,
-          projectId: "proj_nonexistent_other_team",
-        }),
-      ).rejects.toThrow("not found in task's team");
+      const badUpdate = await updateTaskTool({
+        taskId,
+        projectId: "proj_nonexistent_other_team",
+      });
+      expect(badUpdate.isError).toBe(true);
+      expect(badUpdate.content[0].text).toContain("not found in task's team");
     });
 
     it("get_active_tasks, get_task_timeline, and time tracking parity in list_tasks and get_task_board", async () => {
-      const server = await createCalendarMcpServer({
+      const tools = await mcpTools({
         sub: testUserId,
         scopes: ["*"],
       });
-      const createProjectTool = getRegisteredTools(server)["create_project"];
-      const createTaskTool = getRegisteredTools(server)["create_task"];
-      const updateTaskTool = getRegisteredTools(server)["update_task"];
-      const listTasksTool = getRegisteredTools(server)["list_tasks"];
-      const getBoardTool = getRegisteredTools(server)["get_task_board"];
-      const getActiveTasksTool = getRegisteredTools(server)["get_active_tasks"];
-      const getTaskTimelineTool =
-        getRegisteredTools(server)["get_task_timeline"];
+      const createProjectTool = tools.create_project;
+      const createTaskTool = tools.create_task;
+      const updateTaskTool = tools.update_task;
+      const listTasksTool = tools.list_tasks;
+      const getBoardTool = tools.get_task_board;
+      const getActiveTasksTool = tools.get_active_tasks;
+      const getTaskTimelineTool = tools.get_task_timeline;
 
       // Setup project
-      const projRes = await createProjectTool.handler({
+      const projRes = await createProjectTool({
         teamId: testTeamId,
         name: `Time Tracking Project ${Date.now()}`,
         status: "active",
@@ -830,7 +812,7 @@ describe("MCP Tools & Utilities Suite", () => {
       const testProjectId = JSON.parse(projRes.content[0].text).project.id;
 
       // Create a task
-      const createRes = await createTaskTool.handler({
+      const createRes = await createTaskTool({
         teamId: testTeamId,
         projectId: testProjectId,
         title: "Tracked Feature Work",
@@ -841,14 +823,14 @@ describe("MCP Tools & Utilities Suite", () => {
       const taskId = JSON.parse(createRes.content[0].text).task.id;
 
       // 1. Move to in_progress (creates active task_time_session)
-      await updateTaskTool.handler({
+      await updateTaskTool({
         taskId,
         status: "in_progress",
       });
 
       // 2. get_active_tasks should return the task
       expect(getActiveTasksTool).toBeDefined();
-      const activeRes = await getActiveTasksTool.handler({
+      const activeRes = await getActiveTasksTool({
         teamId: testTeamId,
       });
       const activeParsed = JSON.parse(activeRes.content[0].text);
@@ -865,7 +847,7 @@ describe("MCP Tools & Utilities Suite", () => {
 
       // 3. get_task_timeline should return sessions
       expect(getTaskTimelineTool).toBeDefined();
-      const timelineRes = await getTaskTimelineTool.handler({
+      const timelineRes = await getTaskTimelineTool({
         taskId,
       });
       const timelineParsed = JSON.parse(timelineRes.content[0].text);
@@ -875,7 +857,7 @@ describe("MCP Tools & Utilities Suite", () => {
       expect(typeof timelineParsed.budgetVarianceSeconds).toBe("number");
 
       // 4. list_tasks with hasActiveSession filter and time fields
-      const listActiveRes = await listTasksTool.handler({
+      const listActiveRes = await listTasksTool({
         teamId: testTeamId,
         hasActiveSession: true,
       });
@@ -890,7 +872,7 @@ describe("MCP Tools & Utilities Suite", () => {
       expect(foundTask.activeSessionStartedAt).toBeDefined();
       expect(typeof foundTask.totalSpentSeconds).toBe("number");
 
-      const listInactiveRes = await listTasksTool.handler({
+      const listInactiveRes = await listTasksTool({
         teamId: testTeamId,
         hasActiveSession: false,
       });
@@ -900,7 +882,7 @@ describe("MCP Tools & Utilities Suite", () => {
       ).toBe(false);
 
       // 5. get_task_board includes time metrics in structuredContent and markdown
-      const boardRes = await getBoardTool.handler({
+      const boardRes = await getBoardTool({
         teamId: testTeamId,
       });
       const boardStructured = boardRes.structuredContent as {
@@ -996,66 +978,46 @@ describe("MCP Tools & Utilities Suite", () => {
 
   describe("MCP Prompts & Workflow Suite", () => {
     it("registers book_meeting_flow prompt with conversational guidance", async () => {
-      const server = await createCalendarMcpServer({
+      const { client } = await connectMcpClient({
         sub: testUserId,
         scopes: ["*"],
       });
-      const registeredPrompts = (
-        server as unknown as {
-          _registeredPrompts: Record<
-            string,
-            {
-              handler: (
-                args: Record<string, unknown>,
-              ) => Promise<{ messages: { content: { text: string } }[] }>;
-            }
-          >;
-        }
-      )._registeredPrompts;
-      expect(registeredPrompts).toBeDefined();
-      expect(registeredPrompts["book_meeting_flow"]).toBeDefined();
+      const { prompts } = await client.listPrompts();
+      expect(prompts.map((p) => p.name)).toContain("book_meeting_flow");
 
-      const promptDef = registeredPrompts["book_meeting_flow"];
-      const promptResult = await promptDef.handler({
-        targetUser: "alex morgan",
-        date: "today",
+      const promptResult = await client.getPrompt({
+        name: "book_meeting_flow",
+        arguments: {
+          targetUser: "alex morgan",
+          date: "today",
+        },
       });
       expect(promptResult.messages).toHaveLength(1);
-      expect(promptResult.messages[0].content.text).toContain("alex morgan");
-      expect(promptResult.messages[0].content.text).toContain(
+      expect(promptText(promptResult)).toContain("alex morgan");
+      expect(promptText(promptResult)).toContain(
         "offline meeting room or online",
       );
-      expect(promptResult.messages[0].content.text).toContain("minCapacity");
+      expect(promptText(promptResult)).toContain("minCapacity");
     });
 
     it("registers create_task_flow prompt with project selection guidance", async () => {
-      const server = await createCalendarMcpServer({
+      const { client } = await connectMcpClient({
         sub: testUserId,
         scopes: ["*"],
       });
-      const registeredPrompts = (
-        server as unknown as {
-          _registeredPrompts: Record<
-            string,
-            {
-              handler: (
-                args: Record<string, unknown>,
-              ) => Promise<{ messages: { content: { text: string } }[] }>;
-            }
-          >;
-        }
-      )._registeredPrompts;
-      expect(registeredPrompts).toBeDefined();
-      expect(registeredPrompts["create_task_flow"]).toBeDefined();
+      const { prompts } = await client.listPrompts();
+      expect(prompts.map((p) => p.name)).toContain("create_task_flow");
 
-      const promptDef = registeredPrompts["create_task_flow"];
-      const promptResult = await promptDef.handler({
-        teamId: "eng-team",
-        title: "Write API docs",
+      const promptResult = await client.getPrompt({
+        name: "create_task_flow",
+        arguments: {
+          teamId: "eng-team",
+          title: "Write API docs",
+        },
       });
       expect(promptResult.messages).toHaveLength(1);
-      expect(promptResult.messages[0].content.text).toContain("Write API docs");
-      expect(promptResult.messages[0].content.text).toContain(
+      expect(promptText(promptResult)).toContain("Write API docs");
+      expect(promptText(promptResult)).toContain(
         "Every task requires a project",
       );
     });

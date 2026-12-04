@@ -1,12 +1,9 @@
 import { describe, expect, test, beforeAll, afterAll } from "bun:test";
 import { inArray } from "drizzle-orm";
-import { createCalendarMcpServer } from "@/app/api/mcp/route";
+import { mcpTools, type McpToolResult } from "../test-utils/mcp-client";
 import { db, user } from "@/db";
 import { ProjectService } from "@/services/project/project-service";
 import { TeamService } from "@/services/team/team-service";
-
-type ToolResult = { content: Array<{ text: string }>; isError?: boolean };
-type ToolHandler = (args: Record<string, unknown>) => Promise<ToolResult>;
 
 const uid = Math.random().toString(36).slice(2, 7);
 const ids = {
@@ -16,23 +13,14 @@ const ids = {
   viewer: `usr_mcpr_viewer_${uid}`,
 };
 
-/** Calls an MCP tool as `userId`; thrown errors are folded into an error result. */
+/** Calls an MCP tool as `userId` over the protocol; thrown errors arrive as isError results. */
 async function callTool(
   userId: string,
   name: string,
   args: Record<string, unknown>,
-): Promise<ToolResult> {
-  const server = await createCalendarMcpServer({ sub: userId, scopes: ["*"] });
-  const tools = (
-    server as unknown as {
-      _registeredTools: Record<string, { handler: ToolHandler }>;
-    }
-  )._registeredTools;
-  try {
-    return await tools[name].handler(args);
-  } catch (err) {
-    return { isError: true, content: [{ text: String(err) }] };
-  }
+): Promise<McpToolResult> {
+  const tools = await mcpTools({ sub: userId, scopes: ["*"] });
+  return tools[name](args);
 }
 
 describe("MCP project tools enforce team roles (#99)", () => {
