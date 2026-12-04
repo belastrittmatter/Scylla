@@ -34,8 +34,10 @@ export async function GET(req: NextRequest) {
       },
     );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to fetch agents";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("/api/agents failed:", err);
+    return NextResponse.json(
+      { error: "Failed to fetch agents" },
+      { status: 500 },
+    );
   }
 }

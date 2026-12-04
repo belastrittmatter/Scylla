@@ -45,6 +45,17 @@ export function registerAgendaTools(server: McpServer, ctx: McpToolContext) {
     async () => {
       const scopeErr = verifyScope(ctx, "calendar.readonly");
       if (scopeErr) return scopeErr;
+      if (!ctx.userId) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: "Error: An authenticated user is required to list event types.",
+            },
+          ],
+        };
+      }
 
       const eventTypes = await SchedulerService.getEventTypes(ctx.userId);
       return {

@@ -144,19 +144,14 @@ export interface CreateEventTypeInput {
 
 export class SchedulerService {
   /**
-   * Retrieves all available event types ordered by duration.
+   * The user's own event types ordered by duration. A userId is required so no caller
+   * can list every user's event types.
    */
-  public static async getEventTypes(userId?: string): Promise<EventType[]> {
-    if (userId) {
-      return db
-        .select()
-        .from(eventType)
-        .where(eq(eventType.userId, userId))
-        .orderBy(asc(eventType.duration), asc(eventType.name));
-    }
+  public static async getEventTypes(userId: string): Promise<EventType[]> {
     return db
       .select()
       .from(eventType)
+      .where(eq(eventType.userId, userId))
       .orderBy(asc(eventType.duration), asc(eventType.name));
   }
 

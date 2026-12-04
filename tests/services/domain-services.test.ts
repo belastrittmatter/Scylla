@@ -68,10 +68,10 @@ describe("Domain Services", () => {
   });
 
   describe("SchedulerService", () => {
-    test("getEventTypes retrieves all event types ordered by duration", async () => {
-      const types = await SchedulerService.getEventTypes();
-      expect(types.length).toBeGreaterThanOrEqual(3);
-      expect(types.some((t) => t.slug === "30m-1-on-1")).toBe(true);
+    test("getEventTypes returns only the given user's event types", async () => {
+      const types = await SchedulerService.getEventTypes("usr_alex_rivera");
+      expect(types.every((t) => t.userId === "usr_alex_rivera")).toBe(true);
+      expect(types.some((t) => t.slug === "30m-1-on-1")).toBe(false);
     });
 
     test("findSlots finds open slots within working hours and excludes busy intervals", async () => {
