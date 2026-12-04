@@ -51,6 +51,7 @@ No calendar-specific tables. Google is the source of truth for events; the DB is
 - Two unrelated functions are named `normalizeAttendees` (`google-calendar/event-helpers.ts` vs `booking-token-helper.ts`).
 - Default ranges use server-local time; display assumes `Asia/Ho_Chi_Minh`.
 - The mock event store is module-global; call `resetMockEvents()` and `GoogleCalendarService.clearCache()` in tests. Mock free/busy is always empty.
+- `getEvent` returns `null` on 404 and throws `GoogleApiError` (status + short reason; raw body stays in `message` for server logs only) on other non-OK responses including 410; `updateEvent` and `deleteEvent` also throw `GoogleApiError`, and `deleteEvent` treats 404/410 as already deleted.
 - Sign-in requests the Google scopes `calendar.events`, `calendar.readonly` and the Admin Directory rooms scope (`src/lib/auth.ts`).
 
 ## Related ADRs

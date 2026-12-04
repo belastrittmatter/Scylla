@@ -146,12 +146,7 @@ export const rescheduleMeetingSchema = z.object({
 });
 
 export const cancelMeetingSchema = z.object({
-  eventId: z.string().describe("Google Calendar event ID"),
-  calendarId: z
-    .string()
-    .optional()
-    .default("primary")
-    .describe("Calendar ID (default 'primary')"),
+  eventId: z.string().describe("Google Calendar event ID or booking ID"),
 });
 
 export const getMyAgendaSchema = z.object({
