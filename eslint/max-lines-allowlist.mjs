@@ -16,7 +16,7 @@ export const MAX_LINES_VENDORED = [
 /** @type {Record<string, { max: number; reason: string }>} */
 export const MAX_LINES_ALLOWLIST = {
   "src/app/api/calendar/route.ts": {
-    max: 769,
+    max: 753,
     reason: "move logic to services/calendar",
   },
   "src/components/auth/additional-field.tsx": {

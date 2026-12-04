@@ -206,6 +206,15 @@ export async function rescheduleBookingAction(
     if (!BookingService.canModify(existingBooking, sessionUserId)) {
       return { success: false, error: "Access denied" };
     }
+    if (
+      !(await BookingService.canLinkProject(
+        existingBooking,
+        parseResult.data.projectId,
+        sessionUserId,
+      ))
+    ) {
+      return { success: false, error: "Access denied to that project" };
+    }
 
     const updated = await BookingService.reschedule(
       idParse.data,
