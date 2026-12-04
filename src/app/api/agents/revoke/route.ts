@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     await revokeMcpClient(session.user.id, targetId);
     return NextResponse.json({ success: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Revocation failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("/api/agents/revoke failed:", err);
+    return NextResponse.json({ error: "Revocation failed" }, { status: 500 });
   }
 }

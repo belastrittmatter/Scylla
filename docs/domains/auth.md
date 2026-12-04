@@ -44,7 +44,7 @@ Schema: `src/db/schema/auth.ts` (`user`, `session`, `account`, `verification`). 
 - `auth-client.ts` must keep default fetch plugins; the consent page uses its own client with them disabled (see `agent-mcp.md`).
 - `@better-auth/cli` is patched (`patches/`). `bun run db:auth-generate` writes to the gitignored `.better-auth/schema.generated.ts`, never into the schema: merge any needed changes into `src/db/schema/auth*.ts` by hand. The committed auth tables are "generated + hand edits" (`user.timezone`/`user.role`, vestigial `apikey`, no agent* relations), so never copy the generated file wholesale. The CLI currently crashes with `ERR_PACKAGE_PATH_NOT_EXPORTED: './utils'` (`@better-auth/core/utils`); the patch needs one more hunk mapping it to `@better-auth/core/utils/string` (follow-up). No `drizzle/` migrations directory exists; use `bun run db:push`.
 - Plugin block in `src/lib/auth.ts`: `jwt()`, `bearer()`, `mcp(...)`, `cimd(...)`, `agentAuth(...)`; `@better-auth/*` versions are pinned.
-- `BETTER_AUTH_URL` vs `NEXT_PUBLIC_APP_URL` mismatch breaks MCP audience (see `agent-mcp.md`).
+- MCP resource URL and auth base URL come from `src/lib/mcp-resource.ts`: `BETTER_AUTH_URL` wins, `NEXT_PUBLIC_APP_URL` is the fallback (see `agent-mcp.md`).
 
 ## Related ADRs
 

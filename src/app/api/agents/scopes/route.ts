@@ -47,8 +47,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, scopes: updated });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to update scopes";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("/api/agents/scopes failed:", err);
+    return NextResponse.json(
+      { error: "Failed to update scopes" },
+      { status: 500 },
+    );
   }
 }
