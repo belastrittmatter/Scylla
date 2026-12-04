@@ -2,7 +2,7 @@ import { createCalendarMcpServer } from "../src/app/api/mcp/route";
 
 interface RegisteredToolDef {
   description?: string;
-  parameters?: { shape?: Record<string, unknown> };
+  inputSchema?: { shape?: Record<string, unknown> };
   handler: (
     args: Record<string, unknown>,
   ) => Promise<{ content: Array<{ type: string; text: string }> }>;
@@ -29,8 +29,7 @@ async function main() {
   for (const [index, [name, def]] of Object.entries(Object.entries(tools))) {
     console.log(`${Number(index) + 1}. [${name}]`);
     console.log(`   Description : ${def.description}`);
-    const schema = def.parameters;
-    const props = schema?.shape ? Object.keys(schema.shape) : [];
+    const props = Object.keys(def.inputSchema?.shape ?? {});
     console.log(
       `   Parameters  : ${props.length > 0 ? props.join(", ") : "(None)"}`,
     );
