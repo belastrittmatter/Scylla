@@ -59,7 +59,25 @@ export async function PATCH(req: Request, context: RouteParams) {
       );
     }
 
-    const updated = await BookingService.reschedule(id, parseResult.data);
+    if (
+      !(await BookingService.canLinkProject(
+        existing,
+        parseResult.data.projectId,
+        callerId,
+      ))
+    ) {
+      return Response.json(
+        { error: "Forbidden: You cannot link this booking to that project" },
+        { status: 403 },
+      );
+    }
+
+    // An unchanged link was not re-checked, so never write it back over a concurrent change.
+    const { projectId } = parseResult.data;
+    const updated = await BookingService.reschedule(id, {
+      ...parseResult.data,
+      projectId: projectId === existing.projectId ? undefined : projectId,
+    });
     return Response.json(updated, { status: 200 });
   } catch (err) {
     const message =

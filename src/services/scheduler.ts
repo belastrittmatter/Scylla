@@ -13,6 +13,7 @@ import { asc, eq, and, gte, lte, inArray, isNull, or, sql } from "drizzle-orm";
 import { GoogleCalendarService } from "./google-calendar";
 import type { FreeBusyInterval } from "./google-calendar/types";
 import { RoomService } from "./rooms";
+import { canViewEventTypesOf } from "./booking/event-type-visibility";
 import { zonedMidnight } from "@/utils/zoned-midnight";
 
 export interface FindSlotsParams {
@@ -169,6 +170,8 @@ export class SchedulerService {
       .where(or(eq(eventType.userId, userId), isNull(eventType.userId)))
       .orderBy(asc(eventType.duration), asc(eventType.name));
   }
+
+  public static canViewEventTypesOf = canViewEventTypesOf;
 
   /**
    * Creates a new event type with a sanitized, unique slug.

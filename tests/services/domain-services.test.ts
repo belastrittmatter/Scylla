@@ -288,7 +288,8 @@ describe("Domain Services", () => {
 
       const booking = await BookingService.createBooking({
         title: "Project Linked Booking",
-        organizerUserId: "usr_alex_rivera",
+        // The organizer must belong to the project's team.
+        organizerUserId: "usr_test_user",
         startTime: start,
         endTime: end,
         projectId: projectA.id,
