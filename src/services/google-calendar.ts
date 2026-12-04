@@ -30,9 +30,11 @@ import {
   createEvent,
   updateEvent,
   deleteEvent,
+  getEvent,
 } from "./google-calendar/events";
 import { listEvents } from "./google-calendar/events-list";
 
+export { GoogleApiError } from "./google-calendar/event-helpers";
 export type {
   ResourceRoom,
   DirectoryUser,
@@ -42,6 +44,7 @@ export type {
   CalendarEventAttendee,
   CalendarEventResult,
   DeleteEventResult,
+  GoogleEventSummary,
 } from "./google-calendar/types";
 
 export class GoogleCalendarService {
@@ -66,5 +69,6 @@ export class GoogleCalendarService {
   public static createEvent = createEvent;
   public static updateEvent = updateEvent;
   public static deleteEvent = deleteEvent;
+  public static getEvent = getEvent;
   public static listEvents = listEvents;
 }

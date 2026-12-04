@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { meetingRoom, type MeetingRoom } from "@/db/schema";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, or, sql } from "drizzle-orm";
 import { GoogleCalendarService, type ResourceRoom } from "./google-calendar";
 
 export interface RoomFilter {
@@ -157,15 +157,22 @@ export class RoomService {
   }
 
   /**
-   * Lookup a room by its calendar resource email address.
+   * Lookup a room by its calendar resource email address (`email` or `googleResourceEmail`).
    */
   public static async getRoomByEmail(
     email: string,
   ): Promise<MeetingRoom | null> {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) return null;
     const results = await db
       .select()
       .from(meetingRoom)
-      .where(eq(meetingRoom.email, email.trim().toLowerCase()))
+      .where(
+        or(
+          eq(sql`lower(${meetingRoom.email})`, normalized),
+          eq(sql`lower(${meetingRoom.googleResourceEmail})`, normalized),
+        ),
+      )
       .limit(1);
     return results[0] || null;
   }

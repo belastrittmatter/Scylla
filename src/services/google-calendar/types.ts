@@ -82,3 +82,12 @@ export interface DeleteEventResult {
   success: boolean;
   id: string;
 }
+
+/** The fields of a raw Google event that callers check before changing it. */
+export interface GoogleEventSummary {
+  id: string;
+  status?: string;
+  organizer?: { email?: string; self?: boolean };
+  start?: { dateTime?: string; date?: string };
+  end?: { dateTime?: string; date?: string };
+}

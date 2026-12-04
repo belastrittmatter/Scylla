@@ -1,6 +1,6 @@
 # Booking
 
-Code paths: `src/services/booking.ts` `src/services/booking/**` `src/services/scheduler.ts` `src/services/rooms.ts` `src/actions/booking-actions.ts` `src/app/api/bookings/**` `src/app/api/slots/**` `src/app/api/event-types/**` `src/app/api/rooms/**` `src/mcp/tools/booking-tools.ts` `src/mcp/tools/schedule-tools.ts` `src/mcp/tools/rooms-tools.ts` `src/mcp/tools/agenda-tools.ts` `src/db/schema/booking.ts` `src/db/schema/rooms.ts`
+Code paths: `src/services/booking.ts` `src/services/booking/**` `src/services/scheduler.ts` `src/services/rooms.ts` `src/actions/booking-actions.ts` `src/app/api/bookings/**` `src/app/api/slots/**` `src/app/api/event-types/**` `src/app/api/rooms/**` `src/mcp/tools/booking-tools.ts` `src/mcp/tools/booking-unmanaged.ts` `src/mcp/tools/schedule-tools.ts` `src/mcp/tools/rooms-tools.ts` `src/mcp/tools/agenda-tools.ts` `src/db/schema/booking.ts` `src/db/schema/rooms.ts`
 
 ## Purpose
 
@@ -16,7 +16,7 @@ Create, reschedule and cancel meetings. Each booking is a `booking` row mirrored
 
 Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/db/schema/rooms.ts` (`meeting_room`). Not obvious from it:
 
-- `booking.userId` ("calendar owner") is never written by app code. MCP writes both `gcalEventId` and `googleEventId`.
+- `booking.userId` ("calendar owner") is never written by app code (`canModify`'s owner branch is test-only). Older MCP rows also carry `googleEventId`; readers fall back to it.
 - `event_type.userId` null = system template. `requiresRoom`, `minNoticeHours`, `bookingHorizonDays`, `isActive` are not enforced.
 - `schedule.timeZone` is used; `schedule.timezone` is a duplicate and unused.
 - Unused: `booking_attendee`, `schedule_rule`, `booking.googleMeetUrl`.
@@ -47,14 +47,14 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 ## Gotchas
 
 - Known issue (unfixed): `createBookingAction` skips the project-membership and event-type-ownership checks that `POST /api/bookings` enforces; no reschedule path validates `projectId`.
-- Known issue (unfixed): MCP `book_meeting` bypasses `BookingService.createBooking` (direct `GoogleCalendarService.createEvent` + `recordExternalBooking` in `src/services/booking/booking-record-service.ts`): no room active/capacity check, no series support, no Google rollback on DB failure.
+- MCP booking tools call `BookingService` (#148); they keep only nickname resolution, the `[Project]` prefix, scopes and formatting. An unresolvable `projectId` is an error; cancel uses the organizer's `primary` calendar. Event ids with no booking row take a raw Google path (`agent-mcp.md`).
+- Rooms: `roomId` then `email`/`googleResourceEmail` lookup; unknown ids (unless `roomId===roomEmail`) and inactive rooms fail. Uncatalogued `roomEmail` requires `@resource.calendar.google.com` (`roomId` null).
 - Known issue (unfixed): public `GET /api/event-types/[slug]` exposes the host's email and fabricates a fallback host ("Alex Rivera", `alex.rivera@example.com`) when the host user is missing.
 - `SchedulerService.getEventTypes` requires a `userId`; `list_event_types` returns `isError` without one.
-- `GoogleCalendarService.updateEvent` throws on any non-OK response, so a failed Google update aborts the reschedule before the DB write. A `roomEmail` without `attendees` reads the event's attendees and swaps only the room. Known issue (unfixed): `cancel`/`cancelSeries` swallow Google delete failures.
+- `GoogleCalendarService.updateEvent` throws on any non-OK response, so a failed Google update aborts the reschedule before the DB write. A `roomEmail` without `attendees` reads the event's attendees and swaps only the room. `deleteEvent` treats 404/410 as already deleted; `cancel` throws on other failures (row stays active); `cancelSeries` swallows them. MCP returns only Google's status and reason.
 - `DELETE /api/bookings/[id]` takes an optional cancellation `reason` (JSON body or `?reason=`, trimmed, 1-500 chars, else 400) and stores it in `cancellationReason`, also with `allSeries=true`.
-- Organizer without a Google account: `getOrganizerToken` returns undefined and `GoogleCalendarService.getAccessToken(undefined)` falls back to server env credentials (event lands on the server account's calendar).
+- `reschedule`/`cancel` use `gcalEventId ?? googleEventId` and refuse without the organizer's Google token (except mock mode); `createBooking`/`cancelSeries` fall back to server credentials.
 - Recurring series are expanded client-side as N independent bookings sharing a `seriesId`; no server entity, no transaction. The client's `?singleOnly=true` is ignored by the route.
-- `booking.userId` is never set, so the owner branch of `canModify` is effectively test-only.
 - `getAgenda` uses UTC day bounds and filters in JS; default timezone is `Asia/Ho_Chi_Minh` across scheduler and MCP tools (hard-coded `+07:00` for date-only inputs).
 - MCP schedule tools pass `eventTypeId: "custom"` (silently not found). Event-type slug creation is read-then-insert and races to a 500.
 - Reschedule does not re-check room capacity or conflicts and updates Google before the DB.

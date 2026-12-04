@@ -29,6 +29,8 @@ export interface CreateBookingPayload {
   eventTypeId?: string;
   organizerUserId: string;
   roomId?: string;
+  /** Used when `roomId` is absent or not in the catalog; uncatalogued emails go to Google as-is. */
+  roomEmail?: string;
   projectId?: string | null;
   startTime: Date | string;
   endTime: Date | string;
@@ -39,9 +41,65 @@ export interface ReschedulePayload {
   startTime?: Date | string;
   endTime?: Date | string;
   roomId?: string;
+  roomEmail?: string;
   projectId?: string | null;
   title?: string;
   description?: string;
+}
+
+const GOOGLE_RESOURCE_ROOM_EMAIL_RE =
+  /^[^\s@]+@resource\.calendar\.google\.com$/i;
+
+function isGoogleResourceRoomEmail(email: string): boolean {
+  return GOOGLE_RESOURCE_ROOM_EMAIL_RE.test(email.trim());
+}
+
+/**
+ * Resolves a requested room by id, then by email (`email` or `googleResourceEmail`).
+ * Rejects unknown ids (unless `roomId === roomEmail` for a Google-only room),
+ * inactive rooms, and non-resource uncatalogued emails.
+ */
+async function findRequestedRoom(roomId?: string, roomEmail?: string) {
+  const trimmedId = roomId?.trim() || undefined;
+  const trimmedEmail = roomEmail?.trim() || undefined;
+
+  let room = trimmedId ? await RoomService.getRoomById(trimmedId) : null;
+  if (trimmedId && !room) {
+    const sameAsEmail =
+      Boolean(trimmedEmail) &&
+      trimmedId.toLowerCase() === trimmedEmail!.toLowerCase();
+    if (!sameAsEmail) {
+      throw new Error(`Room with ID ${trimmedId} not found`);
+    }
+  }
+  if (!room && trimmedEmail) {
+    room = await RoomService.getRoomByEmail(trimmedEmail);
+  }
+  if (room && !room.isActive) {
+    throw new Error(`Room "${room.name}" is currently inactive`);
+  }
+  if (!room && trimmedEmail && !isGoogleResourceRoomEmail(trimmedEmail)) {
+    throw new Error(
+      `Room "${trimmedEmail}" not found in catalog and is not a Google Calendar resource room (@resource.calendar.google.com)`,
+    );
+  }
+  return room;
+}
+
+// Legacy MCP rows carry only `googleEventId`. Without the organizer's own token,
+// GoogleCalendarService would fall back to server credentials, so refuse instead
+// (mock mode never reaches Google, so tests keep their token-less organizers).
+async function requireOrganizerToken(
+  existing: Pick<Booking, "gcalEventId" | "googleEventId" | "organizerUserId">,
+) {
+  const googleEventId = existing.gcalEventId ?? existing.googleEventId;
+  const organizerToken = await getOrganizerToken(existing.organizerUserId);
+  if (googleEventId && !organizerToken && !GoogleCalendarService.isMockMode()) {
+    throw new Error(
+      "The organizer's Google Calendar is not connected: reconnect Google Calendar, then retry.",
+    );
+  }
+  return { googleEventId, organizerToken };
 }
 
 export class BookingService {
@@ -72,19 +130,9 @@ export class BookingService {
     const normalized = normalizeAttendees(payload.attendees);
 
     const [room, organizerToken] = await Promise.all([
-      payload.roomId
-        ? RoomService.getRoomById(payload.roomId)
-        : Promise.resolve(null),
+      findRequestedRoom(payload.roomId, payload.roomEmail),
       getOrganizerToken(payload.organizerUserId),
     ]);
-
-    if (payload.roomId && !room) {
-      throw new Error(`Room with ID ${payload.roomId} not found`);
-    }
-
-    if (room && !room.isActive) {
-      throw new Error(`Room "${room.name}" is currently inactive`);
-    }
 
     if (room && room.capacity && normalized.length > room.capacity) {
       throw new Error(
@@ -92,7 +140,9 @@ export class BookingService {
       );
     }
 
-    const roomEmail = room?.email;
+    const roomEmail = room
+      ? room.googleResourceEmail || room.email
+      : payload.roomEmail?.trim() || undefined;
 
     const cleanDesc = sanitizeBookingDescription(payload.description);
     let finalDescription = cleanDesc;
@@ -126,7 +176,7 @@ export class BookingService {
           description: finalDescription,
           eventTypeId: payload.eventTypeId,
           organizerUserId: payload.organizerUserId,
-          roomId: payload.roomId,
+          roomId: room?.id,
           projectId: payload.projectId || null,
           startTime: start,
           endTime: end,
@@ -144,7 +194,12 @@ export class BookingService {
           gcalEvent.id,
           "primary",
           organizerToken,
-        ).catch(() => {});
+        ).catch((rollbackErr) => {
+          console.error(
+            `[BookingService] Failed to roll back Google Calendar event ${gcalEvent.id}:`,
+            rollbackErr,
+          );
+        });
       }
       throw err;
     }
@@ -175,13 +230,22 @@ export class BookingService {
       throw new Error("startTime must be before endTime");
     }
 
-    const targetRoomId =
-      payload.roomId !== undefined ? payload.roomId : existing.roomId;
+    const roomRequested = Boolean(
+      payload.roomId?.trim() || payload.roomEmail?.trim(),
+    );
+    let targetRoomId =
+      payload.roomId !== undefined ? payload.roomId || null : existing.roomId;
     let roomEmail: string | undefined;
-    if (targetRoomId) {
+    if (roomRequested) {
+      const room = await findRequestedRoom(payload.roomId, payload.roomEmail);
+      targetRoomId = room?.id ?? null;
+      roomEmail = room
+        ? room.googleResourceEmail || room.email
+        : payload.roomEmail?.trim() || undefined;
+    } else if (targetRoomId) {
       const room = await RoomService.getRoomById(targetRoomId);
       if (room) {
-        roomEmail = room.email;
+        roomEmail = room.googleResourceEmail || room.email;
       }
     }
 
@@ -206,11 +270,19 @@ export class BookingService {
           : cleanDesc || null
         : existing.description;
 
-    const organizerToken = await getOrganizerToken(existing.organizerUserId);
+    const { googleEventId, organizerToken } =
+      await requireOrganizerToken(existing);
 
-    if (existing.gcalEventId) {
+    // When no catalog room is linked and no room change is requested, omit attendees
+    // so Google's existing attendees (including any uncatalogued resource room) stay intact.
+    const preserveGoogleAttendees =
+      !roomRequested &&
+      payload.roomId === undefined &&
+      existing.roomId === null;
+
+    if (googleEventId) {
       await GoogleCalendarService.updateEvent(
-        existing.gcalEventId,
+        googleEventId,
         {
           start,
           end,
@@ -220,7 +292,7 @@ export class BookingService {
           description:
             targetDescription ??
             (payload.description !== undefined ? "" : undefined),
-          attendees: existing.attendees,
+          attendees: preserveGoogleAttendees ? undefined : existing.attendees,
         },
         organizerToken,
       );
@@ -249,14 +321,16 @@ export class BookingService {
       throw new Error(`Booking with ID ${id} not found`);
     }
 
-    const organizerToken = await getOrganizerToken(existing.organizerUserId);
+    const { googleEventId, organizerToken } =
+      await requireOrganizerToken(existing);
 
-    if (existing.gcalEventId) {
+    // Throws on Google failures (404/410 count as deleted) so the row stays active.
+    if (googleEventId) {
       await GoogleCalendarService.deleteEvent(
-        existing.gcalEventId,
+        googleEventId,
         "primary",
         organizerToken,
-      ).catch(() => {});
+      );
     }
 
     const [cancelled] = await db
