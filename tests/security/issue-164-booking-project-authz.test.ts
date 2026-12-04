@@ -11,7 +11,10 @@ import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { booking, project, team, teamMember, user } from "@/db/schema";
 import * as authHelper from "@/actions/auth-helper";
-import { rescheduleBookingAction } from "@/actions/booking-actions";
+import {
+  createBookingAction,
+  rescheduleBookingAction,
+} from "@/actions/booking-actions";
 import { PATCH } from "@/app/api/bookings/[id]/route";
 import { GET as calendarGet } from "@/app/api/calendar/route";
 import { BookingService } from "@/services/booking";
@@ -243,4 +246,37 @@ test("reschedule leaves the stored link alone when projectId is not given", asyn
   );
   await BookingService.reschedule(bookingId, { title: "Renamed" });
   expect(await storedProjectId()).toBeNull();
+});
+
+describe("createBookingAction projectId authorization", () => {
+  async function create(projectId: string) {
+    spies.push(
+      spyOn(authHelper, "resolveActionUserId").mockResolvedValue(ids.caller),
+    );
+    const start = new Date(Date.now() + 7_200_000);
+    return createBookingAction({
+      title: "Created",
+      organizerUserId: ids.caller,
+      projectId,
+      startTime: start.toISOString(),
+      endTime: new Date(start.getTime() + 1_800_000).toISOString(),
+    });
+  }
+
+  test("rejects a project from a team the caller is not in", async () => {
+    const res = await create(ids.victimProject);
+    expect(res.success).toBe(false);
+    const linked = await db
+      .select()
+      .from(booking)
+      .where(eq(booking.projectId, ids.victimProject));
+    expect(linked).toHaveLength(0);
+  });
+
+  test("allows a project from the caller's own team", async () => {
+    const res = await create(ids.ownProject);
+    expect(res.success).toBe(true);
+    bookingId = res.data?.id ?? "";
+    expect(await storedProjectId()).toBe(ids.ownProject);
+  });
 });

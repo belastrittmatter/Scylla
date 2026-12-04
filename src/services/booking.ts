@@ -70,6 +70,17 @@ export class BookingService {
     if (start >= end) {
       throw new Error("startTime must be before endTime");
     }
+    if (
+      !(await this.canLinkProject(
+        { projectId: null },
+        payload.projectId,
+        payload.organizerUserId,
+      ))
+    ) {
+      throw new Error(
+        "Forbidden: Organizer is not a member of the project team",
+      );
+    }
 
     const normalized = normalizeAttendees(payload.attendees);
 
