@@ -86,6 +86,22 @@ async function findRequestedRoom(roomId?: string, roomEmail?: string) {
   return room;
 }
 
+// Legacy MCP rows carry only `googleEventId`. Without the organizer's own token,
+// GoogleCalendarService would fall back to server credentials, so refuse instead
+// (mock mode never reaches Google, so tests keep their token-less organizers).
+async function requireOrganizerToken(
+  existing: Pick<Booking, "gcalEventId" | "googleEventId" | "organizerUserId">,
+) {
+  const googleEventId = existing.gcalEventId ?? existing.googleEventId;
+  const organizerToken = await getOrganizerToken(existing.organizerUserId);
+  if (googleEventId && !organizerToken && !GoogleCalendarService.isMockMode()) {
+    throw new Error(
+      "The organizer's Google Calendar is not connected: reconnect Google Calendar, then retry.",
+    );
+  }
+  return { googleEventId, organizerToken };
+}
+
 export class BookingService {
   /** The organizer's Google token; kept on the class for existing callers. */
   public static getOrganizerToken = getOrganizerToken;
@@ -254,7 +270,8 @@ export class BookingService {
           : cleanDesc || null
         : existing.description;
 
-    const organizerToken = await getOrganizerToken(existing.organizerUserId);
+    const { googleEventId, organizerToken } =
+      await requireOrganizerToken(existing);
 
     // When no catalog room is linked and no room change is requested, omit attendees
     // so Google's existing attendees (including any uncatalogued resource room) stay intact.
@@ -263,9 +280,9 @@ export class BookingService {
       payload.roomId === undefined &&
       existing.roomId === null;
 
-    if (existing.gcalEventId) {
+    if (googleEventId) {
       await GoogleCalendarService.updateEvent(
-        existing.gcalEventId,
+        googleEventId,
         {
           start,
           end,
@@ -304,14 +321,16 @@ export class BookingService {
       throw new Error(`Booking with ID ${id} not found`);
     }
 
-    const organizerToken = await getOrganizerToken(existing.organizerUserId);
+    const { googleEventId, organizerToken } =
+      await requireOrganizerToken(existing);
 
-    if (existing.gcalEventId) {
+    // Throws on Google failures (404/410 count as deleted) so the row stays active.
+    if (googleEventId) {
       await GoogleCalendarService.deleteEvent(
-        existing.gcalEventId,
+        googleEventId,
         "primary",
         organizerToken,
-      ).catch(() => {});
+      );
     }
 
     const [cancelled] = await db

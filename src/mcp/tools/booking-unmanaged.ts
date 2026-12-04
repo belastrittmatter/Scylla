@@ -27,7 +27,7 @@ export function jsonResult(data: unknown) {
   };
 }
 
-type Op = "reschedule" | "cancel";
+export type Op = "book" | "reschedule" | "cancel";
 const CHECK_ID = "Check the event id with get_my_agenda.";
 
 // What was attempted, why it was refused, and what to do next.
@@ -39,29 +39,32 @@ function refuse(op: Op, eventId: string, why: string, next: string) {
 
 function nextStepForGoogle(op: Op, status: number, reason: string) {
   if (status === 401) return "Reconnect Google Calendar, then retry.";
-  if (status === 404 || status === 410) return CHECK_ID;
   if (status === 429 || status >= 500 || /rateLimit/i.test(reason)) {
     return "Retry later.";
   }
-  if (status === 403) {
+  if (op !== "book" && (status === 404 || status === 410)) return CHECK_ID;
+  if (op !== "book" && status === 403) {
     return `Check in Google Calendar that you can edit this event, or ask the organizer to ${op} it; if it keeps failing, reconnect Google Calendar.`;
   }
   return "Retry later, or reconnect Google Calendar if it keeps failing.";
 }
 
-// Only status and Google's short reason reach the client; the raw body is logged server-side.
+// Only status and Google's short reason reach the client; callers log the raw body server-side.
+export function describeGoogleError(op: Op, err: GoogleApiError) {
+  const reason = /^[A-Za-z_]{1,64}$/.test(err.reason ?? "")
+    ? (err.reason as string)
+    : "unknown";
+  return {
+    why: `Google Calendar returned HTTP ${err.status} (${reason})`,
+    next: nextStepForGoogle(op, err.status, reason),
+  };
+}
+
 function googleFailure(op: Op, eventId: string, err: unknown) {
   console.error(`[MCP ${op}_meeting] Unmanaged event ${eventId} failed:`, err);
   if (err instanceof GoogleApiError) {
-    const reason = /^[A-Za-z_]{1,64}$/.test(err.reason ?? "")
-      ? (err.reason as string)
-      : "unknown";
-    return refuse(
-      op,
-      eventId,
-      `Google Calendar returned HTTP ${err.status} (${reason})`,
-      nextStepForGoogle(op, err.status, reason),
-    );
+    const { why, next } = describeGoogleError(op, err);
+    return refuse(op, eventId, why, next);
   }
   return refuse(
     op,

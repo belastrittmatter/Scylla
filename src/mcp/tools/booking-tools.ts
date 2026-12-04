@@ -6,13 +6,16 @@ import {
   rescheduleMeetingSchema,
   cancelMeetingSchema,
 } from "../schemas";
+import { GoogleApiError } from "@/services/google-calendar";
 import { resolveProject, verifyScope } from "./auth-helpers";
 import type { McpToolContext } from "../types";
 import {
   cancelUnmanagedEvent,
+  describeGoogleError,
   errorResult,
   jsonResult,
   rescheduleUnmanagedEvent,
+  type Op,
 } from "./booking-unmanaged";
 
 const UNMANAGED_WARNING =
@@ -31,6 +34,14 @@ async function findOwnedBooking(eventId: string, userId: string | undefined) {
     };
   }
   return { existing };
+}
+
+// GoogleApiError.message carries Google's raw body: return only status, reason and a next step.
+// Callers log the full error server-side first.
+function bookingError(op: Op, err: unknown) {
+  if (!(err instanceof GoogleApiError)) return errorResult(err);
+  const { why, next } = describeGoogleError(op, err);
+  return errorResult(`Could not ${op} the meeting: ${why}. ${next}`);
 }
 
 // An explicit project that cannot be resolved or that the caller cannot access is an error.
@@ -141,7 +152,7 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
           roomId,
           roomEmail,
         });
-        return errorResult(err);
+        return bookingError("book", err);
       }
 
       return jsonResult({
@@ -211,7 +222,7 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
         });
       } catch (err) {
         console.error("[MCP reschedule_meeting] Error:", err);
-        return errorResult(err);
+        return bookingError("reschedule", err);
       }
 
       return jsonResult({
@@ -256,7 +267,7 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
         cancelled = await BookingService.cancel(existing.id);
       } catch (err) {
         console.error("[MCP cancel_meeting] Error:", err);
-        return errorResult(err);
+        return bookingError("cancel", err);
       }
 
       return jsonResult({
