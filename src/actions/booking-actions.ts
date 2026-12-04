@@ -22,6 +22,7 @@ import {
   CreateBookingPayloadSchema,
   ReschedulePayloadSchema,
 } from "./schemas";
+import { userSearchQuerySchema } from "@/lib/validations/user";
 import { resolveActionUserId, type ActionResult } from "./auth-helper";
 
 /** The caller's Google account, so directory/room lookups run as them. */
@@ -32,7 +33,7 @@ export async function searchTeammatesAction(
 ): Promise<ActionResult<Teammate[]>> {
   try {
     const userId = await resolveActionUserId();
-    const parseResult = z.string().safeParse(query);
+    const parseResult = userSearchQuerySchema.safeParse(query);
     if (!parseResult.success) {
       return {
         success: false,

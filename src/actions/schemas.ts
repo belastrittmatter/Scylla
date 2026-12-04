@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { timeZoneSchema } from "@/lib/validations/meeting-invite";
+import { MAX_SLOT_SEARCH_DAYS } from "@/constants/calendar";
 
 export const RoomFilterSchema = z
   .object({
@@ -31,12 +32,11 @@ export const FindSlotsParamsSchema = z
       if (isNaN(start.getTime()) || isNaN(end.getTime()) || start >= end) {
         return false;
       }
-      const maxWindowMs = 60 * 24 * 60 * 60 * 1000;
+      const maxWindowMs = MAX_SLOT_SEARCH_DAYS * 24 * 60 * 60 * 1000;
       return end.getTime() - start.getTime() <= maxWindowMs;
     },
     {
-      message:
-        "startDate must be before endDate and range must not exceed 60 days",
+      message: `startDate must be before endDate and range must not exceed ${MAX_SLOT_SEARCH_DAYS} days`,
       path: ["startDate"],
     },
   );

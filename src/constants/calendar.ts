@@ -239,3 +239,6 @@ export const INITIAL_CALENDAR_EVENTS: CalendarEvent[] = [
     description: "Ava & Michael's engagement party celebration.",
   },
 ];
+
+/** Longest slot-search window; bounds the synchronous 15-minute scan (CWE-834). */
+export const MAX_SLOT_SEARCH_DAYS = 31;
