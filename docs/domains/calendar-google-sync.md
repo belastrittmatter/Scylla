@@ -1,6 +1,6 @@
 # Calendar and Google sync
 
-Code paths: `src/services/google-calendar.ts` `src/services/google-calendar/**` `src/services/calendar/**` `src/services/google-account.ts` `src/utils/calendar-sync-reconciler.ts` `src/app/api/calendar/**` `src/mcp/tools/agenda-tools.ts` `src/mcp/context.ts`
+Code paths: `src/services/google-calendar.ts` `src/services/google-calendar/**` `src/services/calendar/**` `src/services/google-account.ts` `src/utils/calendar-sync-reconciler.ts` `src/app/api/calendar/**` `src/services/project/project-service.ts` `src/mcp/tools/agenda-tools.ts` `src/mcp/context.ts`
 
 ## Purpose
 

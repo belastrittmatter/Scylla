@@ -216,10 +216,13 @@ export async function rescheduleBookingAction(
       return { success: false, error: "Access denied to that project" };
     }
 
-    const updated = await BookingService.reschedule(
-      idParse.data,
-      parseResult.data,
-    );
+    // An unchanged link was not re-checked, so never write it back over a concurrent change.
+    const { projectId } = parseResult.data;
+    const updated = await BookingService.reschedule(idParse.data, {
+      ...parseResult.data,
+      projectId:
+        projectId === existingBooking.projectId ? undefined : projectId,
+    });
     return { success: true, data: updated };
   } catch (err) {
     return {

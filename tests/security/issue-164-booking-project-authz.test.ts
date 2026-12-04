@@ -14,6 +14,7 @@ import * as authHelper from "@/actions/auth-helper";
 import { rescheduleBookingAction } from "@/actions/booking-actions";
 import { PATCH } from "@/app/api/bookings/[id]/route";
 import { GET as calendarGet } from "@/app/api/calendar/route";
+import { BookingService } from "@/services/booking";
 
 // #164: a booking's projectId must point at a project whose team the caller belongs to,
 // and the calendar must not reveal metadata of projects the caller cannot read.
@@ -182,5 +183,46 @@ describe("GET /api/calendar project enrichment", () => {
     await seedBooking(ids.ownProject);
     const ev = await calendarEvent();
     expect(ev?.project?.name).toBe("Own Project");
+  });
+});
+
+describe("an unchanged project link is never written back", () => {
+  // The guard skips the membership check for an unchanged link; if another
+  // request clears the link before the write, the stale value must not return.
+  function clearLinkAfterGuard() {
+    const original = BookingService.canLinkProject.bind(BookingService);
+    spies.push(
+      spyOn(BookingService, "canLinkProject").mockImplementation(
+        async (...args) => {
+          const allowed = await original(...args);
+          await db
+            .update(booking)
+            .set({ projectId: null })
+            .where(eq(booking.id, bookingId));
+          return allowed;
+        },
+      ),
+    );
+  }
+
+  test("REST PATCH", async () => {
+    await seedBooking(ids.victimProject);
+    clearLinkAfterGuard();
+    const res = await patch(ids.victimProject);
+    expect(res.status).toBe(200);
+    expect(await storedProjectId()).toBeNull();
+  });
+
+  test("Server Action", async () => {
+    await seedBooking(ids.victimProject);
+    spies.push(
+      spyOn(authHelper, "resolveActionUserId").mockResolvedValue(ids.caller),
+    );
+    clearLinkAfterGuard();
+    const res = await rescheduleBookingAction(bookingId, {
+      projectId: ids.victimProject,
+    });
+    expect(res.success).toBe(true);
+    expect(await storedProjectId()).toBeNull();
   });
 });
