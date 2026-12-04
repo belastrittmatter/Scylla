@@ -122,10 +122,8 @@ describe("MCP OAuth scope resolution (#99)", () => {
     ).toEqual(["tasks.readonly"]);
   });
 
-  test("falls back to consent only when the token carries no scopes", () => {
-    expect(resolveTokenScopes([], ["calendar.readonly"])).toEqual([
-      "calendar.readonly",
-    ]);
+  test("a token with no scopes gets nothing (#150)", () => {
+    expect(resolveTokenScopes([], ["calendar.readonly"])).toEqual([]);
     expect(resolveTokenScopes(["tasks.write"], undefined)).toEqual([
       "tasks.write",
     ]);

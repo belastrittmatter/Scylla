@@ -16,11 +16,12 @@ import {
   resolveTokenScopes,
 } from "@/services/agent";
 import type { CalendarMcpAuthInfo } from "@/mcp/types";
+import { getAuthBaseUrl, getMcpResourceUrl } from "@/lib/mcp-resource";
 
 export type { CalendarMcpAuthInfo };
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-const resource = `${appUrl}/api/mcp`;
+const appUrl = getAuthBaseUrl();
+const resource = getMcpResourceUrl();
 
 /**
  * Creates and registers tools on the MCP server instance.
@@ -57,52 +58,59 @@ export const mcpServerHandler = createMcpHandler(
   { legacy: "stateless" },
 );
 
-const mcpAuthHandler = requireMcpAuth(
-  auth,
-  async (request, claims) => {
-    const rawClaims = claims as Record<string, unknown>;
-    const userId = (claims.sub || rawClaims.userId) as string | undefined;
-    const clientId = (rawClaims.azp ||
-      rawClaims.clientId ||
-      rawClaims.client_id) as string | undefined;
+type McpAccessTokenClaims = Parameters<Parameters<typeof requireMcpAuth>[1]>[1];
 
-    let agentScopes: string[] | undefined;
-    let agentId: string | undefined;
+/**
+ * Maps verified OAuth access-token claims to tool auth. Fails closed: a token must name both
+ * its user and its client, so revocation and consent narrowing always run.
+ */
+export async function authorizeMcpOAuthClaims(
+  request: Request,
+  claims: McpAccessTokenClaims,
+): Promise<Response> {
+  const rawClaims = claims as Record<string, unknown>;
+  const userId = (claims.sub || rawClaims.userId) as string | undefined;
+  const clientId = (rawClaims.azp ||
+    rawClaims.clientId ||
+    rawClaims.client_id) as string | undefined;
 
-    if (userId && clientId) {
-      const agentCheck = await getAgentScopesForClient(userId, clientId);
-      if (agentCheck?.isRevoked) {
-        return createRevokedTokenResponse(appUrl);
-      }
-      if (agentCheck) {
-        agentScopes = agentCheck.scopes;
-        agentId = agentCheck.agentId;
-      }
-    }
+  if (!userId || !clientId) {
+    return createRevokedTokenResponse(
+      appUrl,
+      "The access token has no user or client",
+    );
+  }
 
-    const tokenScopes: string[] = Array.isArray(claims.scopes)
-      ? (claims.scopes as string[])
-      : typeof rawClaims.scope === "string"
-        ? rawClaims.scope.split(/[\s,]+/).filter(Boolean)
-        : [];
+  const agentCheck = await getAgentScopesForClient(userId, clientId);
+  if (!agentCheck || agentCheck.isRevoked) {
+    return createRevokedTokenResponse(appUrl);
+  }
+  const agentScopes = agentCheck.scopes;
+  const agentId = agentCheck.agentId;
 
-    const resolvedScopes = resolveTokenScopes(tokenScopes, agentScopes);
+  const tokenScopes: string[] = Array.isArray(claims.scopes)
+    ? (claims.scopes as string[])
+    : typeof rawClaims.scope === "string"
+      ? rawClaims.scope.split(/[\s,]+/).filter(Boolean)
+      : [];
 
-    const authInfo: CalendarMcpAuthInfo = {
-      sub: userId,
-      userId,
-      agentId,
-      scopes: resolvedScopes,
-    };
+  const resolvedScopes = resolveTokenScopes(tokenScopes, agentScopes);
 
-    return mcpServerHandler.fetch(request, {
-      authInfo: authInfo as unknown as AuthInfo,
-    });
-  },
-  {
-    resource,
-  },
-);
+  const authInfo: CalendarMcpAuthInfo = {
+    sub: userId,
+    userId,
+    agentId,
+    scopes: resolvedScopes,
+  };
+
+  return mcpServerHandler.fetch(request, {
+    authInfo: authInfo as unknown as AuthInfo,
+  });
+}
+
+const mcpAuthHandler = requireMcpAuth(auth, authorizeMcpOAuthClaims, {
+  resource,
+});
 
 const handler = async (request: Request) => {
   // 1. Dual authentication: check Agent Auth protocol first if authorization header present
@@ -142,11 +150,18 @@ const handler = async (request: Request) => {
           .map((g) => g.capability);
 
         const userId = sessionObj.userId || sessionObj.user?.id;
+        // Fail closed: tools act on a user's data, so an agent with no user never gets a fake identity.
+        if (!userId) {
+          return createRevokedTokenResponse(
+            appUrl,
+            "The agent session has no user",
+          );
+        }
 
         const authInfo: CalendarMcpAuthInfo = {
-          sub: userId || agentId,
-          userId: userId || undefined,
-          agentId: agentId || undefined,
+          sub: userId,
+          userId,
+          agentId,
           scopes: activeGrants,
         };
 
