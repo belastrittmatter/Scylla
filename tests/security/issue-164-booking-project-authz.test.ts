@@ -226,3 +226,21 @@ describe("an unchanged project link is never written back", () => {
     expect(await storedProjectId()).toBeNull();
   });
 });
+
+test("reschedule leaves the stored link alone when projectId is not given", async () => {
+  // A link cleared after reschedule reloads the booking must stay cleared.
+  await seedBooking(ids.victimProject);
+  const original = BookingService.getBookingById.bind(BookingService);
+  spies.push(
+    spyOn(BookingService, "getBookingById").mockImplementation(async (id) => {
+      const loaded = await original(id);
+      await db
+        .update(booking)
+        .set({ projectId: null })
+        .where(eq(booking.id, bookingId));
+      return loaded;
+    }),
+  );
+  await BookingService.reschedule(bookingId, { title: "Renamed" });
+  expect(await storedProjectId()).toBeNull();
+});

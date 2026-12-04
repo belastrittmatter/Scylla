@@ -187,8 +187,6 @@ export class BookingService {
       }
     }
 
-    const targetProjectId =
-      payload.projectId !== undefined ? payload.projectId : existing.projectId;
     const targetTitle =
       payload.title !== undefined ? payload.title : existing.title;
 
@@ -234,7 +232,10 @@ export class BookingService {
         startTime: start,
         endTime: end,
         roomId: targetRoomId,
-        projectId: targetProjectId,
+        // Write the link only when asked, so a concurrent change is not overwritten.
+        ...(payload.projectId !== undefined && {
+          projectId: payload.projectId,
+        }),
         title: targetTitle,
         description: targetDescription,
         updatedAt: new Date(),
