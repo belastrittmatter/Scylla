@@ -15,6 +15,9 @@ function randomAlnum(length: number): string {
   return Array.from(bytes, (b) => chars[b % chars.length]).join("");
 }
 
+// Fixed high-entropy suffix with digits (all-letter values hit a default exclusion); split so the repo scan skips it.
+const FIXED_SUFFIX = ["Q7xK2mP9", "vR4tL8wN", "3bY6cH1j", "D5fG0sZe"].join("");
+
 const dirs: string[] = [];
 afterAll(() =>
   dirs.forEach((d) => rmSync(d, { recursive: true, force: true })),
@@ -59,7 +62,7 @@ describe(".gitleaks.toml", () => {
     "detects a secret that only shares a fixture prefix",
     () => {
       expect(
-        scan(`BETTER_AUTH_SECRET="ci_dummy_secret_${randomAlnum(32)}"\n`),
+        scan(`BETTER_AUTH_SECRET="ci_dummy_secret_${FIXED_SUFFIX}"\n`),
       ).toBe(1);
     },
   );

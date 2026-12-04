@@ -50,6 +50,11 @@ describe("sanitizeHtml keeps normal formatting", () => {
     );
   });
 
+  it("drops schemes outside the allowlist but keeps relative paths", () => {
+    expect(sanitizeHtml('<a href="h323:123">c</a>')).not.toContain("h323:");
+    expect(sanitizeHtml('<a href="docs/v2">d</a>')).toContain('href="docs/v2"');
+  });
+
   it("returns empty string for empty input", () => {
     expect(sanitizeHtml("")).toBe("");
   });

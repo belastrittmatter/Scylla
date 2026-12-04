@@ -45,7 +45,7 @@ const ALLOWED_TAGS = [
 ];
 // DOMPurify's default URI pattern, narrowed to http(s), mailto and tel (relative URLs still pass).
 const ALLOWED_URI_REGEXP =
-  /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
+  /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z0-9+.-]+(?:[^a-z0-9+.\-:]|$))/i;
 
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   if (node.tagName === "A") {
