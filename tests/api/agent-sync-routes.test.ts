@@ -1,17 +1,35 @@
-import { describe, it, expect, beforeEach } from "bun:test";
+import { describe, it, expect, beforeAll, beforeEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as agentsGet } from "@/app/api/agents/route";
 import { POST as revokePost } from "@/app/api/agents/revoke/route";
 import { POST as scopesPost } from "@/app/api/agents/scopes/route";
 import { db } from "@/db";
-import { user, session, oauthClient, oauthConsent } from "@/db/schema";
+import { user, session, oauthClient, oauthConsent, jwks } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { symmetricDecrypt } from "better-auth/crypto";
+import { auth } from "@/lib/auth";
 
 describe("Agent API Routes - Native OAuth (#36)", () => {
   const testUserId = "usr_agent_route_test";
   const testToken = "session_token_agent_route_test";
   const testClientPk = "client_pk_route_test";
   const testClientId = "https://agent-route.test/client.json";
+
+  beforeAll(async () => {
+    // A jwks row encrypted under another BETTER_AUTH_SECRET makes JWT signing
+    // throw; drop such rows so better-auth mints a key with the current secret.
+    const { secretConfig } = await auth.$context;
+    for (const key of await db.select().from(jwks)) {
+      const readable = await symmetricDecrypt({
+        key: secretConfig,
+        data: JSON.parse(key.privateKey),
+      }).then(
+        () => true,
+        () => false,
+      );
+      if (!readable) await db.delete(jwks).where(eq(jwks.id, key.id));
+    }
+  });
 
   beforeEach(async () => {
     // Clean up
