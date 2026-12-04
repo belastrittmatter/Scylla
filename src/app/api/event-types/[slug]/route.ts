@@ -24,25 +24,25 @@ export async function GET(req: Request, context: RouteParams) {
       et = await SchedulerService.getEventTypeById(slug);
     }
 
-    if (!et) {
+    // Same visibility as the list endpoint; hidden records look like missing ones.
+    if (
+      !et ||
+      !(await SchedulerService.canViewEventTypesOf(userId, et.userId))
+    ) {
       return Response.json({ error: "Event type not found" }, { status: 404 });
     }
 
-    let hostUser: Awaited<ReturnType<typeof UserService.getUserById>> = null;
-    if (et.userId) {
-      try {
-        hostUser = await UserService.getUserById(et.userId);
-      } catch {
-        // ignore
-      }
-    }
-
-    const host = {
-      id: hostUser?.id || et.userId || "usr_alex_rivera",
-      name: hostUser?.name || "Alex Rivera",
-      email: hostUser?.email || "alex.rivera@example.com",
-      image: hostUser?.image || null,
-    };
+    const hostUser = et.userId
+      ? await UserService.getUserById(et.userId).catch(() => null)
+      : null;
+    const host = hostUser
+      ? {
+          id: hostUser.id,
+          name: hostUser.name,
+          email: hostUser.email,
+          image: hostUser.image || null,
+        }
+      : null;
 
     return Response.json({ eventType: et, host }, { status: 200 });
   } catch (err) {

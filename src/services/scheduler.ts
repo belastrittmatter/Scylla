@@ -10,6 +10,7 @@ import {
 import { asc, eq, and, gte, lte, inArray, isNull, or, sql } from "drizzle-orm";
 import { GoogleCalendarService } from "./google-calendar";
 import { RoomService } from "./rooms";
+import { UserService } from "./user";
 import { zonedMidnight } from "@/utils/zoned-midnight";
 
 export interface FindSlotsParams {
@@ -165,6 +166,18 @@ export class SchedulerService {
       .from(eventType)
       .where(or(eq(eventType.userId, userId), isNull(eventType.userId)))
       .orderBy(asc(eventType.duration), asc(eventType.name));
+  }
+
+  /**
+   * Whether `callerId` may see event types owned by `ownerId`: their own, a
+   * teammate's, or a system template (null owner).
+   */
+  public static async canViewEventTypesOf(
+    callerId: string,
+    ownerId: string | null,
+  ): Promise<boolean> {
+    if (!ownerId || ownerId === callerId) return true;
+    return (await UserService.getTeammateIds(callerId)).includes(ownerId);
   }
 
   /**

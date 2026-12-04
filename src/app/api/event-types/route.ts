@@ -1,6 +1,5 @@
 import { SchedulerService } from "@/services/scheduler";
 import { resolveUserId } from "@/services/api-utils";
-import { UserService } from "@/services/user";
 
 export async function GET(req: Request) {
   try {
@@ -12,13 +11,9 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const requestedUserId = searchParams.get("userId");
 
-    let targetUserId = callerId;
-    if (requestedUserId && requestedUserId !== callerId) {
-      const teammateIds = await UserService.getTeammateIds(callerId);
-      if (!teammateIds.includes(requestedUserId)) {
-        return Response.json({ error: "Access denied" }, { status: 403 });
-      }
-      targetUserId = requestedUserId;
+    const targetUserId = requestedUserId || callerId;
+    if (!(await SchedulerService.canViewEventTypesOf(callerId, targetUserId))) {
+      return Response.json({ error: "Access denied" }, { status: 403 });
     }
 
     // Return target user's custom event types along with default system templates (null userId)
