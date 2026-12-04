@@ -31,7 +31,7 @@ Schema: `src/db/schema/teams.ts` (`project`). Not obvious from it:
 
 - Manage: `TeamService.isTeamAdminOrOwner(teamId)` (REST), `hasTeamRole(role, "admin")` after `TeamService.getUserRole` (action), `resolveTeamAndVerifyAccess(..., "admin")` (MCP).
 - Read: `TeamService.isTeamMember` (REST), `resolveTeamAndVerifyAccess` with no role (MCP).
-- `ProjectService` itself performs NO authorization.
+- `ProjectService` itself performs NO authorization. Exception: `listReadableProjects(ids, userId)` returns only projects in teams `userId` owns or belongs to (used by `GET /api/calendar`).
 - MCP scopes: `projects.readonly` (also accepts `projects.read`; implied by manage/delete), `projects.manage`, `projects.delete`.
 - UI: the `canManage` prop derives from `canManageTeam(role)` (display only).
 

@@ -3,6 +3,8 @@ import { booking, type Booking } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { GoogleCalendarService } from "./google-calendar";
 import { RoomService } from "./rooms";
+import { ProjectService } from "./project/project-service";
+import { TeamService } from "./team/team-service";
 import {
   getOrganizerToken,
   normalizeAttendees,
@@ -125,6 +127,17 @@ export class BookingService {
     }
     if (start >= end) {
       throw new Error("startTime must be before endTime");
+    }
+    if (
+      !(await this.canLinkProject(
+        { projectId: null },
+        payload.projectId,
+        payload.organizerUserId,
+      ))
+    ) {
+      throw new Error(
+        "Forbidden: Organizer is not a member of the project team",
+      );
     }
 
     const normalized = normalizeAttendees(payload.attendees);
@@ -249,8 +262,6 @@ export class BookingService {
       }
     }
 
-    const targetProjectId =
-      payload.projectId !== undefined ? payload.projectId : existing.projectId;
     const targetTitle =
       payload.title !== undefined ? payload.title : existing.title;
 
@@ -304,7 +315,10 @@ export class BookingService {
         startTime: start,
         endTime: end,
         roomId: targetRoomId,
-        projectId: targetProjectId,
+        // Write the link only when asked, so a concurrent change is not overwritten.
+        ...(payload.projectId !== undefined && {
+          projectId: payload.projectId,
+        }),
         title: targetTitle,
         description: targetDescription,
         updatedAt: new Date(),
@@ -381,5 +395,19 @@ export class BookingService {
     userId: string,
   ): boolean {
     return b.organizerUserId === userId || b.userId === userId;
+  }
+
+  /**
+   * A booking may only be linked to a project whose team `userId` belongs to.
+   * Clearing the link or keeping the current one needs no check.
+   */
+  public static async canLinkProject(
+    b: Pick<Booking, "projectId">,
+    projectId: string | null | undefined,
+    userId: string,
+  ): Promise<boolean> {
+    if (!projectId || projectId === b.projectId) return true;
+    const proj = await ProjectService.getProjectById(projectId);
+    return proj ? TeamService.isTeamMember(proj.teamId, userId) : false;
   }
 }

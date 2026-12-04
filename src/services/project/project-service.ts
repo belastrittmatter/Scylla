@@ -1,6 +1,6 @@
 import { db } from "@/db";
-import { project, team, type Project } from "@/db/schema";
-import { eq, and, inArray } from "drizzle-orm";
+import { project, team, teamMember, type Project } from "@/db/schema";
+import { eq, and, inArray, or } from "drizzle-orm";
 import { slugify } from "@/lib/utils";
 import {
   CreateProjectSchema,
@@ -123,6 +123,40 @@ export class ProjectService {
       .where(and(...conditions));
 
     return rows;
+  }
+
+  /** Projects among `projectIds` in a team `userId` owns or belongs to, with the team slug. */
+  public static async listReadableProjects(
+    projectIds: string[],
+    userId: string,
+  ) {
+    if (projectIds.length === 0) return [];
+    return db
+      .select({
+        id: project.id,
+        name: project.name,
+        slug: project.slug,
+        color: project.color,
+        teamId: project.teamId,
+        teamSlug: team.slug,
+      })
+      .from(project)
+      .innerJoin(team, eq(project.teamId, team.id))
+      .where(
+        and(
+          inArray(project.id, projectIds),
+          or(
+            eq(team.ownerId, userId),
+            inArray(
+              project.teamId,
+              db
+                .select({ teamId: teamMember.teamId })
+                .from(teamMember)
+                .where(eq(teamMember.userId, userId)),
+            ),
+          ),
+        ),
+      );
   }
 
   public static async listProjects(

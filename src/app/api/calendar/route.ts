@@ -2,16 +2,10 @@ import { GoogleCalendarService } from "@/services/google-calendar";
 import { SchedulerService } from "@/services/scheduler";
 import { resolveUserId } from "@/services/api-utils";
 import { UserService } from "@/services/user";
+import { ProjectService } from "@/services/project/project-service";
 import { db } from "@/db";
-import {
-  account,
-  booking,
-  user,
-  meetingRoom,
-  project,
-  team,
-} from "@/db/schema";
-import { eq, or, inArray } from "drizzle-orm";
+import { account, booking, user, meetingRoom } from "@/db/schema";
+import { eq, or } from "drizzle-orm";
 import { reconcileDeletedGoogleEvents } from "@/utils/calendar-sync-reconciler";
 
 export interface UnifiedCalendarEvent {
@@ -523,21 +517,11 @@ export async function GET(req: Request) {
           ),
         );
 
-        const dbProjects =
-          projectIds.length > 0
-            ? await db
-                .select({
-                  id: project.id,
-                  name: project.name,
-                  slug: project.slug,
-                  color: project.color,
-                  teamId: project.teamId,
-                  teamSlug: team.slug,
-                })
-                .from(project)
-                .leftJoin(team, eq(project.teamId, team.id))
-                .where(inArray(project.id, projectIds))
-            : [];
+        // Only projects the caller may read; a stale link must not leak metadata.
+        const dbProjects = await ProjectService.listReadableProjects(
+          projectIds,
+          effectiveUserId,
+        );
 
         const projectMap = new Map(dbProjects.map((p) => [p.id, p]));
 
