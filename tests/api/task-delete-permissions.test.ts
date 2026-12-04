@@ -4,14 +4,10 @@ import {
   DELETE as deleteTaskHandler,
   PATCH as patchTaskHandler,
 } from "@/app/api/tasks/[id]/route";
-import { createCalendarMcpServer } from "@/app/api/mcp/route";
+import { mcpTools } from "../test-utils/mcp-client";
 import { db, task as taskTable, user } from "@/db";
 import { TaskService } from "@/services/task/task-service";
 import { TeamService } from "@/services/team/team-service";
-
-type ToolHandler = (
-  args: Record<string, unknown>,
-) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
 
 const uid = Math.random().toString(36).slice(2, 7);
 const ids = {
@@ -41,13 +37,8 @@ async function patch(taskId: string, userId: string, body: unknown) {
 }
 
 async function mcpDelete(userId: string, taskId: string) {
-  const server = await createCalendarMcpServer({ sub: userId, scopes: ["*"] });
-  const tools = (
-    server as unknown as {
-      _registeredTools: Record<string, { handler: ToolHandler }>;
-    }
-  )._registeredTools;
-  return tools.delete_task.handler({ taskId });
+  const tools = await mcpTools({ sub: userId, scopes: ["*"] });
+  return tools.delete_task({ taskId });
 }
 
 describe("Task deletion authorization", () => {

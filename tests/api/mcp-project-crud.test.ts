@@ -1,22 +1,10 @@
 import { describe, it, expect, beforeEach, afterAll } from "bun:test";
-import { createCalendarMcpServer } from "@/app/api/mcp/route";
+import { mcpTools } from "../test-utils/mcp-client";
 import { db, user } from "@/db";
 import { eq, inArray } from "drizzle-orm";
 import { TeamService } from "@/services/team/team-service";
 import { ProjectService } from "@/services/project/project-service";
 import { TaskService } from "@/services/task/task-service";
-
-interface RegisteredToolDef {
-  handler: (args: Record<string, unknown>) => Promise<{
-    content: Array<{ type: string; text: string }>;
-    isError?: boolean;
-  }>;
-}
-
-function getTools(server: unknown): Record<string, RegisteredToolDef> {
-  return (server as { _registeredTools: Record<string, RegisteredToolDef> })
-    ._registeredTools;
-}
 
 describe("MCP Project CRUD Tools Suite", () => {
   const ownerId = "usr_proj_crud_owner";
@@ -49,11 +37,10 @@ describe("MCP Project CRUD Tools Suite", () => {
   });
 
   it("registers project CRUD tools", async () => {
-    const server = await createCalendarMcpServer({ sub: ownerId });
-    const tools = getTools(server);
-    expect(tools["get_project"]).toBeDefined();
-    expect(tools["update_project"]).toBeDefined();
-    expect(tools["delete_project"]).toBeDefined();
+    const tools = await mcpTools({ sub: ownerId });
+    expect(tools.get_project).toBeDefined();
+    expect(tools.update_project).toBeDefined();
+    expect(tools.delete_project).toBeDefined();
   });
 
   it("manages project lifecycle with metrics and permission checks", async () => {
@@ -88,19 +75,17 @@ describe("MCP Project CRUD Tools Suite", () => {
       creatorId: ownerId,
     });
 
-    const ownerServer = await createCalendarMcpServer({
+    const ownerTools = await mcpTools({
       sub: ownerId,
       scopes: ["*"],
     });
-    const strangerServer = await createCalendarMcpServer({
+    const strangerTools = await mcpTools({
       sub: strangerId,
       scopes: ["*"],
     });
-    const ownerTools = getTools(ownerServer);
-    const strangerTools = getTools(strangerServer);
 
     // 1. get_project with metrics
-    const getRes = await ownerTools["get_project"].handler({
+    const getRes = await ownerTools.get_project({
       projectId: project.id,
     });
     expect(getRes.isError).toBeFalsy();
@@ -111,13 +96,13 @@ describe("MCP Project CRUD Tools Suite", () => {
     expect(getData.metrics.inProgressTasks).toBe(1);
 
     // 2. get_project by stranger fails
-    const strangerGet = await strangerTools["get_project"].handler({
+    const strangerGet = await strangerTools.get_project({
       projectId: project.id,
     });
     expect(strangerGet.isError).toBe(true);
 
     // 3. update_project
-    const updateRes = await ownerTools["update_project"].handler({
+    const updateRes = await ownerTools.update_project({
       projectId: project.id,
       name: "iOS v2.1 Release",
       status: "completed",
@@ -129,26 +114,26 @@ describe("MCP Project CRUD Tools Suite", () => {
     expect(updatedData.project.status).toBe("completed");
 
     // 4. update_project by stranger fails
-    const strangerUpdate = await strangerTools["update_project"].handler({
+    const strangerUpdate = await strangerTools.update_project({
       projectId: project.id,
       name: "Hacked Project",
     });
     expect(strangerUpdate.isError).toBe(true);
 
     // 5. delete_project by stranger fails
-    const strangerDelete = await strangerTools["delete_project"].handler({
+    const strangerDelete = await strangerTools.delete_project({
       projectId: project.id,
     });
     expect(strangerDelete.isError).toBe(true);
 
     // 6. delete_project by owner succeeds
-    const deleteRes = await ownerTools["delete_project"].handler({
+    const deleteRes = await ownerTools.delete_project({
       projectId: project.id,
     });
     expect(deleteRes.isError).toBeFalsy();
 
     // 7. Verify deletion
-    const verifyGet = await ownerTools["get_project"].handler({
+    const verifyGet = await ownerTools.get_project({
       projectId: project.id,
     });
     expect(verifyGet.isError).toBe(true);

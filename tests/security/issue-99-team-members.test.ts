@@ -1,12 +1,9 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { inArray } from "drizzle-orm";
-import { createCalendarMcpServer } from "@/app/api/mcp/route";
+import { mcpTools, type McpToolResult } from "../test-utils/mcp-client";
 import { PATCH as patchMemberHandler } from "@/app/api/teams/[id]/members/[userId]/route";
 import { db, user } from "@/db";
 import { TeamService } from "@/services/team/team-service";
-
-type ToolResult = { content: Array<{ text: string }>; isError?: boolean };
-type ToolHandler = (args: Record<string, unknown>) => Promise<ToolResult>;
 
 const uid = Math.random().toString(36).slice(2, 7);
 const ids = {
@@ -22,14 +19,9 @@ async function callTool(
   userId: string,
   name: string,
   args: Record<string, unknown>,
-): Promise<ToolResult> {
-  const server = await createCalendarMcpServer({ sub: userId, scopes: ["*"] });
-  const tools = (
-    server as unknown as {
-      _registeredTools: Record<string, { handler: ToolHandler }>;
-    }
-  )._registeredTools;
-  return tools[name].handler(args);
+): Promise<McpToolResult> {
+  const tools = await mcpTools({ sub: userId, scopes: ["*"] });
+  return tools[name](args);
 }
 
 async function restPatch(

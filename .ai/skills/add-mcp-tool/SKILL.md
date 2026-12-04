@@ -30,6 +30,7 @@ Read `docs/domains/agent-mcp.md` first (scope algebra, context, gotchas), then t
 - `bun test tests/structure/mcp-tool-scope.test.ts`: the first statement of every handler must be `verifyScope`, `ctx.assertScope` or `enforceToolScope`; tool names must be unique string literals.
 - `bun run lint` (layers, max-lines) and `bun run typecheck`.
 - `bun run test:mcp` (needs DB env, see `AGENTS.md`): loads every tool and runs smoke calls; update `scripts/test-mcp-tools.ts` if the tool should be exercised.
+- Functional tests call the tool through `mcpTools()` from `tests/test-utils/mcp-client.ts` (MCP `Client` over `InMemoryTransport`), not the private `_registeredTools` handlers.
 - Security-relevant fix: also add `tests/security/issue-<N>-<slug>.test.ts`.
 
 ## Finish

@@ -35,9 +35,9 @@ export const MAX_LINES_ALLOWLIST = {
     max: 614,
     reason: "extract form sections",
   },
-  "tests/api/mcp-tools.test.ts": { max: 1063, reason: "split per tool module" },
+  "tests/api/mcp-tools.test.ts": { max: 1025, reason: "split per tool module" },
   "tests/security/issue-95-series-isolation.test.ts": {
-    max: 821,
+    max: 796,
     reason: "split per scenario",
   },
   "tests/api/routes.test.ts": { max: 679, reason: "split per route" },
