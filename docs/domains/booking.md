@@ -42,11 +42,11 @@ Schema: `src/db/schema/booking.ts` (`booking`, `event_type`, `schedule`), `src/d
 | Find slots                | caller + teammates                      | `UserService.areTeammates`                                                                                                                       |
 | Agenda                    | self only                               | agenda route / `getAgendaAction`                                                                                                                 |
 | Sync rooms                | `user.role === "admin"`                 | `src/app/api/rooms/sync/route.ts`                                                                                                                |
-| Link project / event type | project team member / owner or template | REST `POST /api/bookings`; reschedule (REST, action) via `BookingService.canLinkProject`; MCP uses `resolveProject`                              |
+| Link project / event type | project team member / owner or template | project: `BookingService.canLinkProject` in `createBooking` and reschedule (REST, action); event type: REST `POST /api/bookings`                 |
 
 ## Gotchas
 
-- Known issue (unfixed): `createBookingAction` skips the project-membership and event-type-ownership checks that `POST /api/bookings` enforces.
+- Known issue (unfixed): `createBookingAction` skips the event-type-ownership check that `POST /api/bookings` enforces.
 - Known issue (unfixed): MCP `book_meeting` bypasses `BookingService.createBooking` (direct `GoogleCalendarService.createEvent` + `recordExternalBooking` in `src/services/booking/booking-record-service.ts`): no room active/capacity check, no series support, no Google rollback on DB failure.
 - Event types are visible to their owner, the owner's teammates, and everyone for system templates (null owner): `SchedulerService.canViewEventTypesOf`, shared by `GET /api/event-types` and `GET /api/event-types/[slug]` (404 when hidden; `host` is `null` for templates or a missing owner).
 - `SchedulerService.getEventTypes` requires a `userId`; `list_event_types` returns `isError` without one.
