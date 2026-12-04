@@ -228,6 +228,19 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      - name: Install gitleaks CLI
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # Proves the config detects a synthetic credential and still ignores the fixtures.
+      - name: Verify gitleaks config
+        run: bun test tests/security/issue-166-gitleaks-config.test.ts
+        env:
+          GITLEAKS_REQUIRED: "1"
+
       # Only critical/high block; the 3 remaining advisories are dev-only low/moderate.
       - name: Run dependency audit
         run: bun audit --audit-level=high

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import DOMPurify from "isomorphic-dompurify";
 
 /**
  * Strips HTML tags to produce a clean plain-text string,
@@ -22,34 +23,48 @@ export function stripHtml(html?: string | null): string {
     .trim();
 }
 
+const ALLOWED_TAGS = [
+  "a",
+  "b",
+  "blockquote",
+  "br",
+  "code",
+  "del",
+  "div",
+  "em",
+  "i",
+  "li",
+  "ol",
+  "p",
+  "pre",
+  "s",
+  "span",
+  "strong",
+  "u",
+  "ul",
+];
+// DOMPurify's default URI pattern, narrowed to http(s), mailto and tel (relative URLs still pass).
+const ALLOWED_URI_REGEXP =
+  /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z0-9+.-]+(?:[^a-z0-9+.\-:]|$))/i;
+
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node.tagName === "A") {
+    node.setAttribute("target", "_blank");
+    node.setAttribute("rel", "noopener noreferrer");
+  }
+});
+
 /**
- * Basic client-side HTML sanitizer allowing only standard safe tags
- * and attributes, ensuring safe rich text display without XSS risks.
+ * Parser-based HTML sanitizer (DOMPurify) with an explicit tag, attribute and
+ * URL-protocol allowlist. Descriptions can contain guest-authored booking notes.
  */
 export function sanitizeHtml(html: string): string {
   if (!html) return "";
-
-  // Remove dangerous tags and inline javascript event handlers
-  let clean = html
-    .replace(
-      /<(script|style|iframe|object|embed|form|input|button)[\s\S]*?<\/\1>/gi,
-      "",
-    )
-    .replace(/<[^>]+>/g, (tag) => {
-      // Remove any on* event handlers (e.g. onclick, onerror)
-      return tag.replace(/\s+on\w+=("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-    })
-    .replace(/href=["']javascript:[^"']*["']/gi, 'href="#"');
-
-  // Ensure all anchor tags open safely in a new tab
-  clean = clean.replace(/<a\b([^>]*)>/gi, (_match, attrs) => {
-    const cleanAttrs = attrs
-      .replace(/\btarget=["'][^"']*["']/gi, "")
-      .replace(/\brel=["'][^"']*["']/gi, "");
-    return `<a target="_blank" rel="noopener noreferrer"${cleanAttrs}>`;
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR: ["href"],
+    ALLOWED_URI_REGEXP,
   });
-
-  return clean;
 }
 
 interface HtmlDescriptionViewerProps {
