@@ -22,15 +22,23 @@ export function normalizeAttendees(
 
 // Matches only marker-shaped comments (bounded charset), so user text after a
 // malformed "<!--series:" is never swallowed up to some later "-->".
-const SERIES_MARKER_REGEX = /<!--\s*series:\s*[a-zA-Z0-9_-]*\s*-->/gi;
+// The id must start with a non-space so the two \s* runs never overlap (no ReDoS).
+export const SERIES_MARKER_REGEX =
+  /<!--\s*series:\s*(?:[a-zA-Z0-9_-]+\s*)?-->/gi;
 // What the series reader (cancelSeries / calendar views) would parse.
 const READABLE_SERIES_MARKER = /<!--series:[a-zA-Z0-9_-]+-->/i;
 const MAX_SANITIZATION_PASSES = 5;
+export const MAX_BOOKING_DESCRIPTION_LENGTH = 8192;
 
 export function sanitizeBookingDescription(
   desc?: string | null,
 ): string | undefined {
   if (!desc) return undefined;
+  if (desc.length > MAX_BOOKING_DESCRIPTION_LENGTH) {
+    throw new Error(
+      `Invalid booking description: too long (max ${MAX_BOOKING_DESCRIPTION_LENGTH} characters)`,
+    );
+  }
   let out = desc;
   // Repeat because removing an inner marker can join an outer one.
   for (let i = 0; i < MAX_SANITIZATION_PASSES; i++) {

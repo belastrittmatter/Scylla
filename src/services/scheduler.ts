@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { MAX_SLOT_SEARCH_DAYS } from "@/constants/calendar";
 import {
   account,
   eventType,
@@ -264,9 +265,13 @@ export class SchedulerService {
     const startWindow = windowBound(params.startDate, windowZone);
     const endWindow = windowBound(params.endDate, windowZone);
 
-    if (startWindow >= endWindow) {
+    // Also rejects invalid dates (NaN compares false).
+    if (!(startWindow < endWindow)) {
       return [];
     }
+    // Iteration budget for every caller: at most MAX_SLOT_SEARCH_DAYS * 96 steps.
+    const maxEndMs = startWindow.getTime() + MAX_SLOT_SEARCH_DAYS * 86_400_000;
+    if (endWindow.getTime() > maxEndMs) endWindow.setTime(maxEndMs);
 
     // Resolve attendee emails and schedules in parallel
     const resolvedAttendeeInfo = await Promise.all(
