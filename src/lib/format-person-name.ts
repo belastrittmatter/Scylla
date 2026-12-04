@@ -1,8 +1,16 @@
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** True only for a complete address, never for a fragment like "alex@". */
+/**
+ * True only for a complete address, never for a fragment like "alex@".
+ * Same rule as /^[^\s@]+@[^\s@]+\.[^\s@]+$/ without its quadratic backtracking.
+ */
 export function isFullEmail(value: string): boolean {
-  return EMAIL_RE.test(value);
+  const at = value.indexOf("@");
+  return (
+    at > 0 &&
+    at === value.lastIndexOf("@") &&
+    !/\s/.test(value) &&
+    // The domain needs a dot with at least one character on each side.
+    value.slice(at + 2, -1).includes(".")
+  );
 }
 
 function titleCaseWord(word: string): string {
@@ -20,9 +28,9 @@ export function formatPersonName(
   const trimmedName = (name ?? "").trim();
   let source = trimmedName;
 
-  if (!source || EMAIL_RE.test(source)) {
-    const mail = EMAIL_RE.test(source) ? source : (email ?? "").trim();
-    source = EMAIL_RE.test(mail) ? mail.split("@")[0] : "";
+  if (!source || isFullEmail(source)) {
+    const mail = isFullEmail(source) ? source : (email ?? "").trim();
+    source = isFullEmail(mail) ? mail.split("@")[0] : "";
   }
 
   if (!source) return "";

@@ -1,11 +1,4 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { GoogleCalendarService } from "@/services/google-calendar";
-import { RoomService } from "@/services/rooms";
-import {
-  markBookingCancelled,
-  recordExternalBooking,
-  updateBookingSchedule,
-} from "@/services/booking/booking-record-service";
 import { BookingQueryService } from "@/services/booking/booking-query-service";
 import { BookingService } from "@/services/booking";
 import {
@@ -13,36 +6,56 @@ import {
   rescheduleMeetingSchema,
   cancelMeetingSchema,
 } from "../schemas";
+import { GoogleApiError } from "@/services/google-calendar";
 import { resolveProject, verifyScope } from "./auth-helpers";
-import {
-  getOrganizerToken,
-  sanitizeBookingDescription,
-} from "@/services/booking/booking-token-helper";
 import type { McpToolContext } from "../types";
+import {
+  cancelUnmanagedEvent,
+  describeGoogleError,
+  errorResult,
+  jsonResult,
+  rescheduleUnmanagedEvent,
+  type Op,
+} from "./booking-unmanaged";
+
+const UNMANAGED_WARNING =
+  "For a Google Calendar event that Scylla does not manage (no Scylla booking), this changes the event directly on your primary calendar, without Scylla's room, capacity or booking checks, and only if you organize it: confirm with the user first.";
 
 // Same rule as the REST routes and Server Actions (organizer or calendar owner).
+// `existing: null` means no Scylla booking: the caller takes the unmanaged-event path.
 async function findOwnedBooking(eventId: string, userId: string | undefined) {
   const existing = await BookingQueryService.getBookingById(eventId);
-  if (existing && (!userId || !BookingService.canModify(existing, userId))) {
+  if (!existing) return { existing: null };
+  if (!userId || !BookingService.canModify(existing, userId)) {
     return {
-      forbidden: {
-        isError: true as const,
-        content: [
-          {
-            type: "text" as const,
-            text: "Forbidden: Only the meeting organizer or calendar owner may modify this booking",
-          },
-        ],
-      },
+      error: errorResult(
+        "Forbidden: Only the meeting organizer or calendar owner may modify this booking",
+      ),
     };
   }
-  if (!existing) return { gcalId: eventId, token: undefined };
-  // A stored booking lives on the organizer's calendar under its gcalEventId, like the REST routes.
-  return {
-    existing,
-    gcalId: existing.gcalEventId ?? eventId,
-    token: await getOrganizerToken(existing.organizerUserId),
-  };
+  return { existing };
+}
+
+// GoogleApiError.message carries Google's raw body: return only status, reason and a next step.
+// Callers log the full error server-side first.
+function bookingError(op: Op, err: unknown) {
+  if (!(err instanceof GoogleApiError)) return errorResult(err);
+  const { why, next } = describeGoogleError(op, err);
+  return errorResult(`Could not ${op} the meeting: ${why}. ${next}`);
+}
+
+// An explicit project that cannot be resolved or that the caller cannot access is an error.
+async function linkProject(projectId: string | undefined, userId: string) {
+  if (projectId === undefined) return { project: undefined };
+  const project = await resolveProject(projectId, userId);
+  if (!project) {
+    return {
+      error: errorResult(
+        `Project '${projectId}' not found, or you are not a member of its team`,
+      ),
+    };
+  }
+  return { project };
 }
 
 export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
@@ -75,42 +88,28 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
         if (roomScopeErr) return roomScopeErr;
       }
 
-      let cleanDescription: string | undefined;
-      try {
-        cleanDescription = sanitizeBookingDescription(description);
-      } catch (err) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: err instanceof Error ? err.message : String(err),
-            },
-          ],
-        };
+      if (!ctx.userId) {
+        return errorResult(
+          "Error: book_meeting needs a signed-in Scylla user as the organizer.",
+        );
       }
 
       const token = await ctx.getAccessToken();
       if (!token) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Error: No valid Google Calendar authorization available. Please ensure the user is logged in with Google.",
-            },
-          ],
-        };
+        return errorResult(
+          "Error: No valid Google Calendar authorization available. Please ensure the user is logged in with Google.",
+        );
       }
 
       // Resolve optional linked project and attendee nicknames in parallel
-      const [linkedProject, resolvedAttendeeRaw] = await Promise.all([
-        resolveProject(projectId, ctx.userId),
+      const [linked, resolvedAttendeeRaw] = await Promise.all([
+        linkProject(projectId, ctx.userId),
         Promise.all(
           attendees.map((att) => ctx.resolveAttendeeEmail(att, token)),
         ),
       ]);
-      const finalProjectId = linkedProject ? linkedProject.id : null;
+      if (linked.error) return linked.error;
+      const linkedProject = linked.project;
 
       // If a project is linked and summary does not already have its tag, prefix cleanly
       let meetingSummary = summary.trim();
@@ -132,107 +131,44 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
         }
       }
 
-      let event;
+      let created;
       try {
-        event = await GoogleCalendarService.createEvent(
-          {
-            summary: meetingSummary,
-            description: cleanDescription,
-            start,
-            end,
-            attendees: resolvedAttendees,
-            roomEmail: roomEmail || undefined,
-            conference: true,
-          },
-          token,
-        );
+        created = await BookingService.createBooking({
+          title: meetingSummary,
+          description,
+          organizerUserId: ctx.userId,
+          roomId: roomId || undefined,
+          roomEmail: roomEmail || undefined,
+          projectId: linkedProject?.id ?? null,
+          startTime: start,
+          endTime: end,
+          attendees: resolvedAttendees,
+        });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.error(
-          "[MCP book_meeting] Error creating calendar event:",
-          msg,
-          {
-            summary: meetingSummary,
-            start,
-            end,
-            attendees: resolvedAttendees,
-            roomEmail,
-          },
-        );
-        return {
-          isError: true,
-          content: [{ type: "text", text: msg }],
-        };
+        console.error("[MCP book_meeting] Error creating booking:", err, {
+          summary: meetingSummary,
+          start,
+          end,
+          roomId,
+          roomEmail,
+        });
+        return bookingError("book", err);
       }
 
-      // Record booking in database if user is authenticated
-      try {
-        if (ctx.userId) {
-          const emailTarget =
-            roomEmail || (roomId?.includes("@") ? roomId : undefined);
-          const [currentUser, byId, byEmail] = await Promise.all([
-            ctx.getCurrentUser().catch(() => null),
-            roomId
-              ? RoomService.getRoomById(roomId).catch(() => null)
-              : Promise.resolve(null),
-            emailTarget
-              ? RoomService.getRoomByEmail(emailTarget).catch(() => null)
-              : Promise.resolve(null),
-          ]);
-          const allAttendeeEmails = Array.from(
-            new Set(
-              [currentUser?.email, ...resolvedAttendees].filter(
-                (e): e is string => Boolean(e),
-              ),
-            ),
-          );
-          const resolvedRoomId: string | null = byId?.id ?? byEmail?.id ?? null;
-          await recordExternalBooking({
-            organizerUserId: ctx.userId,
-            title: meetingSummary,
-            description: cleanDescription || null,
-            startTime: new Date(start),
-            endTime: new Date(end),
-            status: "confirmed",
-            roomId: resolvedRoomId,
-            projectId: finalProjectId,
-            attendees: allAttendeeEmails.map((email) => ({
-              name: email.split("@")[0] || email,
-              email,
-            })),
-            googleEventId: event.id,
-            gcalEventId: event.id,
-            meetingUrl: event.meetingUrl || event.hangoutsLink || null,
-          });
-        }
-      } catch (dbErr) {
-        console.warn("Could not record booking in DB:", dbErr);
-      }
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              {
-                message: "Meeting booked successfully on Google Calendar",
-                eventId: event.id,
-                summary: event.summary,
-                start: event.start.dateTime,
-                end: event.end.dateTime,
-                meetingUrl: event.meetingUrl || event.hangoutsLink,
-                attendees: event.attendees,
-                status: event.status,
-                hasRoom: Boolean(roomEmail),
-                projectId: finalProjectId,
-                projectName: linkedProject ? linkedProject.name : undefined,
-              },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
+      return jsonResult({
+        message: "Meeting booked successfully on Google Calendar",
+        eventId: created.gcalEventId,
+        bookingId: created.id,
+        summary: created.title,
+        start: created.startTime.toISOString(),
+        end: created.endTime.toISOString(),
+        meetingUrl: created.meetingUrl,
+        attendees: created.attendees,
+        status: created.status,
+        hasRoom: Boolean(created.roomId || roomEmail),
+        projectId: created.projectId,
+        projectName: linkedProject?.name,
+      });
     },
   );
 
@@ -240,9 +176,16 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
   server.registerTool(
     "reschedule_meeting",
     {
-      description:
-        "Reschedule an existing meeting to a new time on Google Calendar, updating the Google Meet conference and optional room booking.",
+      title: "Reschedule meeting",
+      description: `Reschedule an existing meeting to a new time on Google Calendar, updating the Google Meet conference and optional room booking. ${UNMANAGED_WARNING}`,
       inputSchema: rescheduleMeetingSchema,
+      annotations: {
+        title: "Reschedule meeting",
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async ({ eventId, newStart, newEnd, roomEmail, projectId }) => {
       const scopeErr = verifyScope(ctx, "calendar.events");
@@ -253,82 +196,45 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
         if (roomScopeErr) return roomScopeErr;
       }
 
-      const token = await ctx.getAccessToken();
-      if (!token) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Error: No valid Google Calendar authorization available.",
-            },
-          ],
-        };
+      const { existing, error } = await findOwnedBooking(eventId, ctx.userId);
+      if (error) return error;
+      if (!existing) {
+        return rescheduleUnmanagedEvent(ctx, {
+          eventId,
+          newStart,
+          newEnd,
+          roomEmail: roomEmail || undefined,
+          projectId,
+        });
       }
 
-      const {
-        existing,
-        forbidden,
-        gcalId,
-        token: organizerToken,
-      } = await findOwnedBooking(eventId, ctx.userId);
-      if (forbidden) return forbidden;
+      // findOwnedBooking only succeeds with a caller id.
+      const linked = await linkProject(projectId, ctx.userId as string);
+      if (linked.error) return linked.error;
 
-      // Resolve optional linked project and update Google Calendar event in parallel
-      const [linkedProject, updated] = await Promise.all([
-        projectId !== undefined
-          ? resolveProject(projectId, ctx.userId)
-          : Promise.resolve(undefined),
-        GoogleCalendarService.updateEvent(
-          gcalId,
-          {
-            start: newStart,
-            end: newEnd,
-            roomEmail,
-          },
-          organizerToken ?? token,
-        ),
-      ]);
-      const finalProjectId =
-        projectId !== undefined
-          ? linkedProject
-            ? linkedProject.id
-            : null
-          : undefined;
-
-      // Also update DB booking record if found
+      let updated;
       try {
-        if (existing) {
-          await updateBookingSchedule(existing.id, {
-            startTime: new Date(newStart),
-            endTime: new Date(newEnd),
-            projectId: finalProjectId,
-          });
-        }
-      } catch (dbErr) {
-        console.warn("Could not sync reschedule to DB:", dbErr);
+        updated = await BookingService.reschedule(existing.id, {
+          startTime: newStart,
+          endTime: newEnd,
+          roomEmail: roomEmail || undefined,
+          projectId: linked.project?.id,
+        });
+      } catch (err) {
+        console.error("[MCP reschedule_meeting] Error:", err);
+        return bookingError("reschedule", err);
       }
 
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              {
-                message: "Meeting rescheduled successfully",
-                eventId: updated.id,
-                start: updated.start.dateTime,
-                end: updated.end.dateTime,
-                meetingUrl: updated.meetingUrl,
-                projectId: finalProjectId,
-                projectName: linkedProject ? linkedProject.name : undefined,
-              },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
+      return jsonResult({
+        message: "Meeting rescheduled successfully",
+        eventId: updated.gcalEventId ?? updated.id,
+        bookingId: updated.id,
+        start: updated.startTime.toISOString(),
+        end: updated.endTime.toISOString(),
+        meetingUrl: updated.meetingUrl,
+        projectId: updated.projectId,
+        projectName: linked.project?.name,
+      });
     },
   );
 
@@ -336,65 +242,40 @@ export function registerBookingTools(server: McpServer, ctx: McpToolContext) {
   server.registerTool(
     "cancel_meeting",
     {
-      description:
-        "Cancel an existing meeting, release the physical room, and remove it from Google Calendar.",
+      title: "Cancel meeting",
+      description: `Cancel an existing meeting, release the physical room, and remove it from Google Calendar. ${UNMANAGED_WARNING}`,
       inputSchema: cancelMeetingSchema,
+      annotations: {
+        title: "Cancel meeting",
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
     },
-    async ({ eventId, calendarId = "primary" }) => {
+    async ({ eventId }) => {
       const scopeErr = verifyScope(ctx, "calendar.events");
       if (scopeErr) return scopeErr;
 
-      const token = await ctx.getAccessToken();
-      if (!token) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Error: No valid Google Calendar authorization available.",
-            },
-          ],
-        };
-      }
+      const { existing, error } = await findOwnedBooking(eventId, ctx.userId);
+      if (error) return error;
+      if (!existing) return cancelUnmanagedEvent(ctx, eventId);
 
-      const {
-        existing,
-        forbidden,
-        gcalId,
-        token: organizerToken,
-      } = await findOwnedBooking(eventId, ctx.userId);
-      if (forbidden) return forbidden;
-
-      const result = await GoogleCalendarService.deleteEvent(
-        gcalId,
-        calendarId,
-        organizerToken ?? token,
-      );
-
-      // Update DB record status if present
+      let cancelled;
       try {
-        if (existing) {
-          await markBookingCancelled(existing.id);
-        }
-      } catch (dbErr) {
-        console.warn("Could not sync cancellation to DB:", dbErr);
+        // Deletes from the organizer's primary calendar with the organizer's token.
+        cancelled = await BookingService.cancel(existing.id);
+      } catch (err) {
+        console.error("[MCP cancel_meeting] Error:", err);
+        return bookingError("cancel", err);
       }
 
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              {
-                message: "Meeting cancelled successfully",
-                result,
-              },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
+      return jsonResult({
+        message: "Meeting cancelled successfully",
+        eventId: cancelled.gcalEventId ?? cancelled.id,
+        bookingId: cancelled.id,
+        status: cancelled.status,
+      });
     },
   );
 }

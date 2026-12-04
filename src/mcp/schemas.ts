@@ -1,7 +1,16 @@
 import * as z from "zod";
+import { MAX_SLOT_SEARCH_DAYS } from "@/constants/calendar";
+import { userSearchQuerySchema } from "@/lib/validations/user";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A YYYY-MM-DD end date covers that whole day, as in the tool handler. */
+const rangeEndMs = (v: string) =>
+  Date.parse(v) + (v.includes("T") ? 0 : DAY_MS - 1000);
 
 export const resolveUserSchema = z.object({
-  query: z.string().describe("Name, nickname, or partial query (e.g. 'alex')"),
+  query: userSearchQuerySchema.describe(
+    "Name, nickname, or partial query (e.g. 'alex')",
+  ),
   limit: z
     .number()
     .optional()
@@ -24,7 +33,7 @@ export const listMeetingRoomsSchema = z.object({
 
 export const listEventTypesSchema = z.object({});
 
-export const findCommonMeetingSlotsSchema = z.object({
+const findCommonMeetingSlotsFields = z.object({
   attendees: z
     .array(z.string())
     .describe("List of participant email addresses or nicknames (e.g. 'alex')"),
@@ -40,7 +49,9 @@ export const findCommonMeetingSlotsSchema = z.object({
   timezone: z
     .string()
     .optional()
-    .describe("Timezone (defaults to 'Asia/Ho_Chi_Minh')"),
+    .describe(
+      "IANA timezone for the day boundaries (e.g. 'Europe/Berlin'); defaults to your saved schedule timezone, else 'Asia/Ho_Chi_Minh'",
+    ),
   roomId: z
     .string()
     .optional()
@@ -52,6 +63,19 @@ export const findCommonMeetingSlotsSchema = z.object({
     .optional()
     .describe("Optional suggested meeting title to prefill in the schedule UI"),
 });
+
+// Bounds the synchronous slot scan (CWE-834); findSlots enforces the same cap.
+export const findCommonMeetingSlotsSchema = findCommonMeetingSlotsFields.refine(
+  (d) => {
+    const start = Date.parse(d.startDate);
+    const end = rangeEndMs(d.endDate);
+    return start < end && end - start <= MAX_SLOT_SEARCH_DAYS * DAY_MS;
+  },
+  {
+    message: `startDate and endDate must be valid dates, startDate first, at most ${MAX_SLOT_SEARCH_DAYS} days apart`,
+    path: ["endDate"],
+  },
+);
 
 export const compareSchedulesSchema = z.object({
   targetUser: z
@@ -71,8 +95,9 @@ export const compareSchedulesSchema = z.object({
   timezone: z
     .string()
     .optional()
-    .default("Asia/Ho_Chi_Minh")
-    .describe("Timezone (defaults to 'Asia/Ho_Chi_Minh')"),
+    .describe(
+      "IANA timezone for the day boundaries (e.g. 'Europe/Berlin'); defaults to your saved schedule timezone, else 'Asia/Ho_Chi_Minh'",
+    ),
   roomId: z
     .string()
     .optional()
@@ -146,12 +171,7 @@ export const rescheduleMeetingSchema = z.object({
 });
 
 export const cancelMeetingSchema = z.object({
-  eventId: z.string().describe("Google Calendar event ID"),
-  calendarId: z
-    .string()
-    .optional()
-    .default("primary")
-    .describe("Calendar ID (default 'primary')"),
+  eventId: z.string().describe("Google Calendar event ID or booking ID"),
 });
 
 export const getMyAgendaSchema = z.object({
@@ -165,6 +185,12 @@ export const getMyAgendaSchema = z.object({
     .default(1)
     .describe(
       "Number of days to fetch (defaults to 1, can be changed to fetch multiple days)",
+    ),
+  timezone: z
+    .string()
+    .optional()
+    .describe(
+      "IANA timezone for the day boundaries (e.g. 'Europe/Berlin'); defaults to your saved schedule timezone, else 'Asia/Ho_Chi_Minh'",
     ),
 });
 

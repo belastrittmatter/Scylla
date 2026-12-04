@@ -3,6 +3,12 @@ import { GoogleCalendarService } from "@/services/google-calendar";
 import { SchedulerService } from "@/services/scheduler";
 import { buildPersonalCalendarMarkdown } from "@/utils/mcp-markdown-builder";
 import { getAgendaUiHtml } from "@/utils/mcp-ui-builder";
+import {
+  addDays,
+  validTimeZone,
+  zonedDate,
+  zonedMidnight,
+} from "@/utils/zoned-midnight";
 import { getMyAgendaSchema, listEventTypesSchema } from "../schemas";
 import type { McpToolContext } from "../types";
 import { verifyScope } from "./auth-helpers";
@@ -73,9 +79,20 @@ export function registerAgendaTools(server: McpServer, ctx: McpToolContext) {
         "ui/resourceUri": "ui://calendar/agenda",
       },
     },
-    async ({ date, days = 1 }) => {
+    async ({ date, days = 1, timezone }) => {
       const scopeErr = verifyScope(ctx, "calendar.readonly");
       if (scopeErr) return scopeErr;
+      if (timezone && !validTimeZone(timezone, "")) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: `Error: unknown timezone "${timezone}". Use an IANA name such as "Europe/Berlin".`,
+            },
+          ],
+        };
+      }
 
       const [token, currentUserProfile] = await Promise.all([
         ctx.getAccessToken(),
@@ -95,17 +112,13 @@ export function registerAgendaTools(server: McpServer, ctx: McpToolContext) {
 
       const currentEmail = currentUserProfile.email || "me@example.com";
 
-      const todayIct = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Ho_Chi_Minh",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date());
-      const dateStr = date ? date.split("T")[0] : todayIct;
-      const startOfDay = new Date(`${dateStr}T00:00:00+07:00`);
-      const endOfDay = new Date(
-        startOfDay.getTime() + (days || 1) * 24 * 60 * 60 * 1000 - 1,
+      const zone = await SchedulerService.resolveWindowZone(
+        timezone,
+        ctx.userId,
       );
+      const dateStr = date ? date.split("T")[0] : zonedDate(new Date(), zone);
+      const startOfDay = zonedMidnight(dateStr, zone);
+      const endOfDay = zonedMidnight(addDays(dateStr, days || 1), zone);
 
       let events: Awaited<ReturnType<typeof GoogleCalendarService.listEvents>>;
       try {
