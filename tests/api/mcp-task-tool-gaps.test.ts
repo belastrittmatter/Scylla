@@ -16,7 +16,13 @@ describe("MCP task tools: slugs and sub-task fields (#152)", () => {
   const uid = Math.random().toString(36).substring(2, 8);
   const ownerId = `usr_mcp_gaps_${uid}`;
   const slug = `gaps-${uid}`;
+  const outsiderId = `usr_mcp_gaps_out_${uid}`;
+  const foreignSlug = `foreign-${uid}`;
+  const dupSlug = `dup-${uid}`;
   let teamId: string;
+  let otherTeamId: string;
+  let foreignTeamId: string;
+  let foreignProjectId: string;
   let parentId: string;
   let childId: string;
   let tools: Record<string, McpToolCall>;
@@ -26,12 +32,34 @@ describe("MCP task tools: slugs and sub-task fields (#152)", () => {
   const byId = (tasks: TaskOut[], id: string) => tasks.find((t) => t.id === id);
 
   beforeAll(async () => {
-    await db.insert(user).values({
-      id: ownerId,
-      email: `mcp_gaps_${uid}@example.com`,
-      name: "MCP Gaps Owner",
-      createdAt: new Date(),
-      updatedAt: new Date(),
+    await db.insert(user).values(
+      [ownerId, outsiderId].map((id) => ({
+        id,
+        email: `${id}@example.com`,
+        name: id,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })),
+    );
+    // A team the caller is not in, with a task in a project of its own.
+    const foreign = await TeamService.createTeam({
+      name: `MCP Gaps Foreign ${uid}`,
+      ownerId: outsiderId,
+    });
+    foreignTeamId = foreign.id;
+    const foreignProject = await ProjectService.createProject({
+      teamId: foreignTeamId,
+      name: "Foreign Project",
+      slug: foreignSlug,
+    });
+    foreignProjectId = foreignProject.id;
+    await TaskService.createTask({
+      teamId: foreignTeamId,
+      projectId: foreignProjectId,
+      title: "Foreign",
+      status: "todo",
+      priority: "medium",
+      creatorId: outsiderId,
     });
     const team = await TeamService.createTeam({
       name: `MCP Gaps ${uid}`,
@@ -69,12 +97,29 @@ describe("MCP task tools: slugs and sub-task fields (#152)", () => {
       status: "todo",
       parentTaskId: parentId,
     });
+    // The same slug in two of the caller's teams.
+    const other = await TeamService.createTeam({
+      name: `MCP Gaps Other ${uid}`,
+      ownerId,
+    });
+    otherTeamId = other.id;
+    for (const t of [teamId, otherTeamId]) {
+      await ProjectService.createProject({
+        teamId: t,
+        name: "Dup",
+        slug: dupSlug,
+      });
+    }
     tools = await mcpTools({ sub: ownerId, scopes: ["*"] });
   });
 
   afterAll(async () => {
-    if (teamId) await TeamService.deleteTeam(teamId);
-    await db.delete(user).where(eq(user.id, ownerId));
+    for (const t of [teamId, otherTeamId, foreignTeamId]) {
+      if (t) await TeamService.deleteTeam(t);
+    }
+    for (const id of [ownerId, outsiderId]) {
+      await db.delete(user).where(eq(user.id, id));
+    }
   });
 
   it("get_task_board resolves a project slug", async () => {
@@ -127,5 +172,19 @@ describe("MCP task tools: slugs and sub-task fields (#152)", () => {
       total: 2,
       resolved: 1,
     });
+  });
+
+  it("get_task_board rejects a project of a team the caller is not in", async () => {
+    for (const projectId of [foreignSlug, foreignProjectId]) {
+      const res = await tools.get_task_board({ teamId, projectId });
+      expect(res.isError).toBe(true);
+    }
+  });
+
+  it("list_tasks returns no tasks for a project of a team the caller is not in", async () => {
+    for (const projectId of [foreignSlug, foreignProjectId]) {
+      const { tasks } = json(await tools.list_tasks({ projectId }));
+      expect(tasks).toEqual([]);
+    }
   });
 });
