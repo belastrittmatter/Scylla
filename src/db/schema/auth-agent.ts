@@ -1,4 +1,12 @@
-import { pgTable, text, timestamp, index, integer } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  timestamp,
+  index,
+  integer,
+  jsonb,
+  primaryKey,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth";
 
 export const agentHost = pgTable(
@@ -117,5 +125,23 @@ export const approvalRequest = pgTable(
     index("approvalRequest_hostId_idx").on(table.hostId),
     index("approvalRequest_userId_idx").on(table.userId),
     index("approvalRequest_status_idx").on(table.status),
+  ],
+);
+
+/** Stored results of MCP create tools called with an `idempotencyKey`, replayed on retry. */
+export const mcpIdempotencyKey = pgTable(
+  "mcp_idempotency_key",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    toolName: text("tool_name").notNull(),
+    key: text("key").notNull(),
+    argsHash: text("args_hash").notNull(),
+    result: jsonb("result").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.toolName, table.key] }),
   ],
 );

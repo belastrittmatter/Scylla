@@ -7,7 +7,7 @@ import {
   cancelMeetingSchema,
 } from "../schemas";
 import { GoogleApiError } from "@/services/google-calendar";
-import { resolveProject, verifyScope } from "./auth-helpers";
+import { formatToolError, resolveProject, verifyScope } from "./auth-helpers";
 import type { McpToolContext } from "../types";
 import {
   cancelUnmanagedEvent,
@@ -39,7 +39,7 @@ async function findOwnedBooking(eventId: string, userId: string | undefined) {
 // GoogleApiError.message carries Google's raw body: return only status, reason and a next step.
 // Callers log the full error server-side first.
 function bookingError(op: Op, err: unknown) {
-  if (!(err instanceof GoogleApiError)) return errorResult(err);
+  if (!(err instanceof GoogleApiError)) return formatToolError(err);
   const { why, next } = describeGoogleError(op, err);
   return errorResult(`Could not ${op} the meeting: ${why}. ${next}`);
 }

@@ -8,7 +8,7 @@ import {
 } from "../schemas/crud-schemas";
 import {
   resolveTeamAndVerifyAccess,
-  resolveUserId,
+  resolveTeamMemberId,
   formatToolSuccess,
   formatToolError,
 } from "./auth-helpers";
@@ -70,11 +70,12 @@ export function registerTeamMemberTools(
       try {
         ctx.assertScope("teams.manage");
         const currentUser = await ctx.getCurrentUser();
-        const [team, targetUserId] = await Promise.all([
-          resolveTeamAndVerifyAccess(teamId, currentUser.id, "admin"),
-          resolveUserId(userId, currentUser.id, ctx),
-        ]);
-        if (!targetUserId) throw new Error(`User '${userId}' not found.`);
+        const team = await resolveTeamAndVerifyAccess(
+          teamId,
+          currentUser.id,
+          "admin",
+        );
+        const targetUserId = resolveTeamMemberId(userId, currentUser.id, team);
         const removed = await TeamService.removeTeamMember(
           team.id,
           targetUserId,
@@ -103,11 +104,12 @@ export function registerTeamMemberTools(
       try {
         ctx.assertScope("teams.manage");
         const currentUser = await ctx.getCurrentUser();
-        const [team, targetUserId] = await Promise.all([
-          resolveTeamAndVerifyAccess(teamId, currentUser.id, "admin"),
-          resolveUserId(userId, currentUser.id, ctx),
-        ]);
-        if (!targetUserId) throw new Error(`User '${userId}' not found.`);
+        const team = await resolveTeamAndVerifyAccess(
+          teamId,
+          currentUser.id,
+          "admin",
+        );
+        const targetUserId = resolveTeamMemberId(userId, currentUser.id, team);
         const updated = await TeamService.updateMemberRole(
           team.id,
           targetUserId,

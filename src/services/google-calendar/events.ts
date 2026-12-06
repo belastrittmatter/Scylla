@@ -102,11 +102,10 @@ export async function createEvent(
     },
   );
 
-  const data = await res.json();
   if (!res.ok) {
-    const errorMsg = data?.error?.message || JSON.stringify(data);
-    throw new Error(`Google Calendar createEvent failed: ${errorMsg}`);
+    throw await googleApiError("Google Calendar createEvent failed", res);
   }
+  const data = await res.json();
 
   const meetingUrl =
     data.hangoutLink || data.conferenceData?.entryPoints?.[0]?.uri;

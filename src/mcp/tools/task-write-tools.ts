@@ -10,7 +10,7 @@ import type { McpToolContext } from "../types";
 import {
   resolveProject,
   resolveTeamAndVerifyAccess,
-  resolveUserId,
+  resolveTeamMemberId,
   verifyScope,
   formatToolError,
 } from "./auth-helpers";
@@ -42,7 +42,11 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
       if (scopeErr) return scopeErr;
 
       const currentUser = await ctx.getCurrentUser();
-      const team = await resolveTeamAndVerifyAccess(teamId, currentUser.id);
+      const team = await resolveTeamAndVerifyAccess(
+        teamId,
+        currentUser.id,
+        "member",
+      );
 
       // Project ID is required. If user did not provide a project, return available project options for selection.
       if (!projectId || !projectId.trim()) {
@@ -76,29 +80,23 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
         };
       }
 
-      const [resolvedProject, resolvedAssigneeId] = await Promise.all([
-        resolveProject(projectId, currentUser.id, team.id),
-        assigneeId
-          ? resolveUserId(assigneeId, currentUser.id, ctx)
-          : Promise.resolve(null),
-      ]);
+      const resolvedProject = await resolveProject(
+        projectId,
+        currentUser.id,
+        team.id,
+      );
       if (!resolvedProject || resolvedProject.teamId !== team.id) {
         throw new Error(
           `Project '${projectId}' not found in team '${team.name}'.`,
         );
       }
 
-      if (assigneeId && !resolvedAssigneeId) {
-        throw new Error(`Assignee '${assigneeId}' not found.`);
-      }
-
+      // Throws reach the caller through the tool error wrapper (tools/index.ts).
+      const resolvedAssigneeId = assigneeId
+        ? resolveTeamMemberId(assigneeId, currentUser.id, team)
+        : null;
       const parsedDueDate = parseAndValidateDate(dueDate, "dueDate");
-      let parsedStartDate: Date | null | undefined;
-      try {
-        parsedStartDate = parseAndValidateDate(startDate, "startDate");
-      } catch (err) {
-        return formatToolError(err);
-      }
+      const parsedStartDate = parseAndValidateDate(startDate, "startDate");
 
       let newTask: Awaited<ReturnType<typeof TaskService.createTask>>;
       try {
@@ -193,23 +191,17 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
         throw new Error(`Task with ID '${taskId}' not found.`);
       }
 
-      const [team, resolvedAssignee] = await Promise.all([
-        resolveTeamAndVerifyAccess(existingTask.teamId, currentUser.id),
-        assigneeId !== undefined && assigneeId !== null && assigneeId !== ""
-          ? resolveUserId(assigneeId, currentUser.id, ctx)
-          : Promise.resolve(undefined),
-      ]);
+      const team = await resolveTeamAndVerifyAccess(
+        existingTask.teamId,
+        currentUser.id,
+        "member",
+      );
 
       let resolvedAssigneeId: string | null | undefined = undefined;
       if (assigneeId !== undefined) {
-        if (assigneeId === null || assigneeId === "") {
-          resolvedAssigneeId = null;
-        } else {
-          if (!resolvedAssignee) {
-            throw new Error(`Assignee '${assigneeId}' not found.`);
-          }
-          resolvedAssigneeId = resolvedAssignee;
-        }
+        resolvedAssigneeId = assigneeId
+          ? resolveTeamMemberId(assigneeId, currentUser.id, team)
+          : null;
       }
 
       let resolvedProjectId: string | undefined = undefined;
@@ -265,12 +257,7 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
       }
 
       const parsedDueDate = parseAndValidateDate(dueDate, "dueDate");
-      let parsedStartDate: Date | null | undefined;
-      try {
-        parsedStartDate = parseAndValidateDate(startDate, "startDate");
-      } catch (err) {
-        return formatToolError(err);
-      }
+      const parsedStartDate = parseAndValidateDate(startDate, "startDate");
 
       let updatedTask: Awaited<ReturnType<typeof TaskService.updateTask>>;
       try {
