@@ -57,6 +57,9 @@ export async function resolveTeamAndVerifyAccess(
   return matched;
 }
 
+/** Below this length only an exact name (or email/id) resolves a person, never a substring. */
+export const MIN_NAME_MATCH = 3;
+
 type Candidate = { id: string; name?: string | null; email?: string | null };
 
 /** A name that matches several people: never pick one, list them and ask for an email or id. */
@@ -90,12 +93,18 @@ export function resolveTeamMemberId(
     (p) => p.id === raw || p.email?.toLowerCase() === q,
   );
   if (exact) return exact.id;
-  const matches = people.filter(
-    (p) =>
-      p.name?.toLowerCase().includes(q) || p.email?.toLowerCase().includes(q),
-  );
-  if (q && matches.length === 1) return matches[0].id;
+  const named = people.filter((p) => p.name?.toLowerCase() === q);
+  const matches = named.length
+    ? named
+    : people.filter(
+        (p) =>
+          p.name?.toLowerCase().includes(q) ||
+          p.email?.toLowerCase().includes(q),
+      );
   if (q && matches.length > 1) throw ambiguousNameError(raw, matches);
+  if (matches.length === 1 && (named.length || q.length >= MIN_NAME_MATCH)) {
+    return matches[0].id;
+  }
   throw new Error(
     `'${raw}' is not a member of team '${team.name}'. Use a member's email or user id (see get_team).`,
   );

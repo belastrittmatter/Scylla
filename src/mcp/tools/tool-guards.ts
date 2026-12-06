@@ -76,7 +76,14 @@ async function runIdempotent(
   // shortcut: two concurrent first calls with one key can both run; reserve the key first if agents retry in parallel.
   const result = await run();
   if (createdSomething(result)) {
-    await saveIdempotentResult({ ...ref, argsHash, result });
+    // The side effect already happened: a failed save must not turn it into an error.
+    await saveIdempotentResult({ ...ref, argsHash, result }).catch(
+      (err: unknown) =>
+        console.error(
+          `[MCP] Could not store ${toolName} idempotency key:`,
+          err,
+        ),
+    );
   }
   return result;
 }

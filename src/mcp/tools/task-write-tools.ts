@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { ProjectService } from "@/services/project/project-service";
+import { TeamService } from "@/services/team/team-service";
 import {
   SubTaskDepthError,
   TaskService,
@@ -187,7 +188,11 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
         ctx.getCurrentUser(),
         TaskService.getTaskById(taskId),
       ]);
-      if (!existingTask) {
+      // Same answer for another team's task as for a missing one: no existence or team id leak.
+      if (
+        !existingTask ||
+        !(await TeamService.isTeamMember(existingTask.teamId, currentUser.id))
+      ) {
         throw new Error(`Task with ID '${taskId}' not found.`);
       }
 

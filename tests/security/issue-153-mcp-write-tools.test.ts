@@ -13,6 +13,7 @@ import { db, user, task } from "@/db";
 import { eq } from "drizzle-orm";
 import { connectMcpClient, mcpTools } from "../test-utils/mcp-client";
 import { createMcpToolContext } from "@/mcp/context";
+import * as idempotencyStore from "@/services/agent/mcp-idempotency";
 import { TeamService } from "@/services/team/team-service";
 import { ProjectService } from "@/services/project/project-service";
 import { TaskService } from "@/services/task/task-service";
@@ -384,5 +385,80 @@ describe("issue #153: create tools are idempotent on retry", () => {
       await mcpTools({ sub: ids.samA, scopes: ["*"] })
     ).create_team({ name: `Sam team ${uid}`, idempotencyKey: `c-${uid}` });
     expect(other.isError).toBeFalsy();
+  });
+});
+
+describe("issue #153 review follow-ups", () => {
+  it("a failing idempotency save still returns the tool result", async () => {
+    spies.push(
+      spyOn(idempotencyStore, "saveIdempotentResult").mockRejectedValue(
+        new Error("db down"),
+      ),
+    );
+    const res = await (
+      await ownerTools()
+    ).create_team({ name: `Save fail ${uid}`, idempotencyKey: `sf-${uid}` });
+    expect(res.isError).toBeFalsy();
+    expect(JSON.parse(text(res)).team.name).toBe(`Save fail ${uid}`);
+  });
+
+  it("a replay is refused once the agent lost the tool's scope", async () => {
+    const args = { name: `Scope replay ${uid}`, idempotencyKey: `sr-${uid}` };
+    const first = await (await ownerTools()).create_team(args);
+    expect(first.isError).toBeFalsy();
+    const replay = await (
+      await mcpTools({ sub: ids.owner, scopes: ["tasks.write"] })
+    ).create_team(args);
+    expect(replay.isError).toBe(true);
+    expect(replay.structuredContent?.code).toBe("insufficient_scope");
+  });
+
+  it("update_task on another team's task looks like a missing task", async () => {
+    const t = await TaskService.createTask({
+      teamId: team.id,
+      title: "hidden",
+      creatorId: ids.owner,
+      status: "todo",
+      priority: "medium",
+      projectId: project.id,
+    });
+    const tools = await mcpTools({ sub: ids.outsider, scopes: ["*"] });
+    const other = await tools.update_task({ taskId: t.id, title: "x" });
+    const missing = await tools.update_task({
+      taskId: "no-such-task",
+      title: "x",
+    });
+    expect(other.isError).toBe(true);
+    expect(text(other)).not.toContain(team.id);
+    expect(text(other).replace(t.id, "X")).toBe(
+      text(missing).replace("no-such-task", "X"),
+    );
+  });
+
+  it("a short substring never resolves to a single person", async () => {
+    const res = await (
+      await ownerTools()
+    ).create_task({
+      teamId: team.id,
+      title: "short",
+      projectId: project.id,
+      assigneeId: "vi",
+    });
+    expect(res.isError).toBe(true);
+    const ctx = createMcpToolContext(ids.owner, ["*"]);
+    expect(await ctx.resolveAttendeeEmail("vi")).not.toBe(email("viewer"));
+  });
+
+  it("an exact full name still resolves", async () => {
+    const res = await (
+      await ownerTools()
+    ).create_task({
+      teamId: team.id,
+      title: "full name",
+      projectId: project.id,
+      assigneeId: `Viewer ${uid}`,
+    });
+    expect(res.isError).toBeFalsy();
+    expect(JSON.parse(text(res)).task.assigneeId).toBe(ids.viewer);
   });
 });

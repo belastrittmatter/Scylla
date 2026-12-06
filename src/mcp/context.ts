@@ -5,6 +5,7 @@ import type { McpToolContext, McpUser } from "./types";
 import {
   ambiguousNameError,
   InsufficientScopeError,
+  MIN_NAME_MATCH,
 } from "./tools/auth-helpers";
 
 export function isScopeSatisfied(
@@ -189,8 +190,12 @@ export function createMcpToolContext(
       return [];
     });
     const withEmail = teammates.filter((t) => t.email);
+    const named = withEmail.filter((t) => t.name?.toLowerCase() === lower);
+    if (named.length === 1) return named[0].email.toLowerCase();
     if (withEmail.length > 1) throw ambiguousNameError(trimmed, withEmail);
-    if (withEmail.length === 1) return withEmail[0].email.toLowerCase();
+    if (withEmail.length === 1 && trimmed.length >= MIN_NAME_MATCH) {
+      return withEmail[0].email.toLowerCase();
+    }
     return lower;
   };
 
