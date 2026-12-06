@@ -18,7 +18,6 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 
 - `oauth_consent` (user + client + scopes) is the source of truth for per-client capabilities.
 - `agent.user_id` is nullable. `apikey` is unused (no apiKey plugin).
-- `mcp_idempotency_key` (user + tool + key, args hash, stored result): replay store for create tools called with `idempotencyKey` (no TTL or cleanup yet).
 
 ## Invariants
 
@@ -33,10 +32,8 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 
 ## Authorization model
 
-- Scope check styles: `verifyScope(ctx, scope)` RETURNS an `isError` result (older modules: user, rooms, agenda, schedule, booking, invite, task query/write/board/time, `list_teams`, `list_projects`, `create_project`); `ctx.assertScope(scope)` THROWS `InsufficientScopeError`, caught by `formatToolError` (CRUD modules). Scope errors carry only `isError`, `content` and `structuredContent` (`code`, `required_scope`, `message`). `enforceToolScope` is an unused alias of `assertScope`. A tool counts as authorized if it uses any of the three.
-- Errors: `guardToolRegistration` (`tools/tool-guards.ts`, applied in `registerAllMcpTools`) wraps every handler, so any throw becomes a `formatToolError` result. `formatToolError` passes through plain `Error`s from our code, Zod issues and the domain error classes it lists; anything else (DB driver, `GoogleApiError`, runtime errors) is logged and replaced with a generic message.
-- Names in write tools never resolve to the first match: `ctx.resolveAttendeeEmail` throws with the candidates when a name matches several teammates, and `resolveTeamMemberId` (task assignee, member role/removal) matches only the team's members, so it never reveals whether an account exists elsewhere. `create_task`/`update_task` require the `member` role.
-- Create tools (`book_meeting`, `create_shareable_booking_link`, `create_task`, `add_task_comment`, `create_project`, `create_team`) take an optional `idempotencyKey`: a retry with the same key and arguments returns the first successful result (the tool's scope is still checked); the same key with other arguments is an error. Concurrent first calls with one key are not deduped.
+- Scope check styles: `verifyScope(ctx, scope)` RETURNS an `isError` result; `ctx.assertScope(scope)` THROWS `InsufficientScopeError`, caught by `formatToolError`. `enforceToolScope` is an unused alias of `assertScope`. A tool counts as authorized if it uses any of the three.
+- `tools/tool-guards.ts`: every throw becomes `formatToolError` (internal text hidden); `idempotencyKey` replays creates. Ambiguous names list candidates.
 - Agent management endpoints (`/api/agents/*`) use the session cookie only; revoke is scoped by `agent.user_id`.
 - Per-tool scopes and checks: the "Authorization model" of each domain doc.
 
@@ -57,7 +54,7 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 - Known issue (unfixed): `src/mcp/instructions.ts` and `src/mcp/prompts.ts` reference the non-existent tool `list_team_members` (see `team.md`).
 - `ctx.userId` is undefined only when `createCalendarMcpServer` is called directly (tests, `scripts/test-mcp-tools.ts`).
 - OAuth clients get a synthetic `agentId` (`agent_<clientId>`) that is not necessarily an `agent` row; `updateMcpClientScopes` stores a marker scope `agent:customized` that `resolveEffectiveScopes` filters out.
-- Two functions are named `resolveUserId`: `src/mcp/tools/auth-helpers.ts` (nickname/email -> user id, global; read tools only, write tools use `resolveTeamMemberId`) and `src/services/api-utils.ts` (REST session user).
+- Two functions are named `resolveUserId`: `src/mcp/tools/auth-helpers.ts` (nickname/email -> user id) and `src/services/api-utils.ts` (REST session user).
 - `/api/mcp`, `/api/agents/*` and `/.well-known/*` are not in the proxy's `PROTECTED_API_PREFIXES`; auth is entirely in the handlers.
 - Consent must use the dedicated `createAuthClient({ disableDefaultFetchPlugins: true, plugins: [oauthProviderClient()] })` in `use-consent-form.ts`; hand-rolled `fetch` loses the signed `oauth_query` ("missing oauth query"). The global `authClient` must keep its default fetch plugins.
 - After editing `src/components/mcp-ui/**` run `bun run build:mcp-ui` and commit `src/utils/mcp-ui-bundle.json`; otherwise production serves the old UI. `bun run build` also rewrites it (revert the drift).
