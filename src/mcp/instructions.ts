@@ -50,7 +50,7 @@ Follow these workflow rules whenever a user expresses intent to create or update
 Follow these workflow rules whenever a user requests to schedule a "daily", "standup", or "team sync":
 
 1. **Resolve Team & Attendees**:
-   - Fetch team members using 'list_team_members' with the provided teamId or slug.
+   - Fetch team members using 'get_team' with the provided teamId or slug (its result lists the members).
    - Extract their emails for the attendee list.
 
 2. **Check Offline Room vs. Online Meet**:

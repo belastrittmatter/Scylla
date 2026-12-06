@@ -1,6 +1,17 @@
 import { db } from "@/db";
 import { task, type Task } from "@/db/schema";
-import { eq, and, lte, lt, inArray, desc, asc, type SQL } from "drizzle-orm";
+import {
+  eq,
+  and,
+  lte,
+  lt,
+  inArray,
+  desc,
+  asc,
+  count,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type {
   TaskFilterInput,
   TaskWithRelations,
@@ -36,6 +47,31 @@ export class TaskQueryService {
         ).length,
       },
     } as TaskWithRelations;
+  }
+
+  /** Sub-task counts per parent id; tasks without sub-tasks are absent. */
+  public static async getSubTaskProgress(
+    taskIds: string[],
+  ): Promise<Map<string, { total: number; resolved: number }>> {
+    if (taskIds.length === 0) return new Map();
+    const rows = await db
+      .select({
+        parentTaskId: task.parentTaskId,
+        total: count(),
+        resolved:
+          sql<number>`count(*) filter (where ${task.status} in ('done', 'cancelled'))`.mapWith(
+            Number,
+          ),
+      })
+      .from(task)
+      .where(inArray(task.parentTaskId, taskIds))
+      .groupBy(task.parentTaskId);
+    return new Map(
+      rows.map((r) => [
+        r.parentTaskId as string,
+        { total: r.total, resolved: r.resolved },
+      ]),
+    );
   }
 
   public static async listTasks(filter: TaskFilterInput): Promise<Task[]> {

@@ -248,7 +248,10 @@ export const createProjectSchema = z.object({
 
 export const listTasksSchema = z.object({
   teamId: z.string().optional().describe("Optional Team ID or slug filter"),
-  projectId: z.string().optional().describe("Optional Project ID filter"),
+  projectId: z
+    .string()
+    .optional()
+    .describe("Optional Project ID or slug filter"),
   user: z
     .string()
     .optional()
@@ -387,14 +390,17 @@ export const updateTaskSchema = z.object({
 
 export const getTaskBoardSchema = z.object({
   teamId: z.string().describe("Team ID or slug"),
-  projectId: z.string().optional().describe("Optional Project ID filter"),
+  projectId: z
+    .string()
+    .optional()
+    .describe("Optional Project ID or slug filter"),
 });
 
 export const getActiveTasksSchema = z.object({
   teamId: z
     .string()
     .optional()
-    .describe("Team ID or name (defaults to user's team)"),
+    .describe("Team ID or slug (defaults to all of the user's teams)"),
   userId: z.string().optional().describe("Filter by assignee user ID or email"),
 });
 

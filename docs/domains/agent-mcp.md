@@ -50,7 +50,7 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 - Resource URL: `getMcpResourceUrl()` / `getAuthBaseUrl()` in `src/lib/mcp-resource.ts` feed both `mcp({resource})` in `src/lib/auth.ts` and `requireMcpAuth`/`resource_metadata` in the route. `BETTER_AUTH_URL` wins; `NEXT_PUBLIC_APP_URL` is the fallback.
 - Known issue (unfixed): the capability list is duplicated: `src/constants/agent-capabilities.ts` and the hand-written `agentAuth({capabilities})` in `src/lib/auth.ts`.
 - Known issue (unfixed): `updateMcpClientScopes` swallows errors when overwriting `oauth_access_token.scopes`.
-- Known issue (unfixed): `src/mcp/instructions.ts` and `src/mcp/prompts.ts` reference the non-existent tool `list_team_members` (see `team.md`).
+- Quoted tool names in `src/mcp/instructions.ts`/`prompts.ts` must exist (`mcp-prompts.test.ts`).
 - `ctx.userId` is undefined only when `createCalendarMcpServer` is called directly (tests, `scripts/test-mcp-tools.ts`).
 - OAuth clients get a synthetic `agentId` (`agent_<clientId>`) that is not necessarily an `agent` row; `updateMcpClientScopes` stores a marker scope `agent:customized` that `resolveEffectiveScopes` filters out.
 - Two functions are named `resolveUserId`: `src/mcp/tools/auth-helpers.ts` (nickname/email -> user id) and `src/services/api-utils.ts` (REST session user).

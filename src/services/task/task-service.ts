@@ -190,6 +190,10 @@ export class TaskService {
     return TaskQueryService.listTasks(filter);
   }
 
+  public static async getSubTaskProgress(taskIds: string[]) {
+    return TaskQueryService.getSubTaskProgress(taskIds);
+  }
+
   public static async updateTask(
     taskId: string,
     input: UpdateTaskInput,

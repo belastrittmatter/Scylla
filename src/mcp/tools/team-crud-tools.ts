@@ -47,7 +47,7 @@ export function registerTeamCrudTools(server: McpServer, ctx: McpToolContext) {
     "get_team",
     {
       description:
-        "Retrieve detailed team workspace metadata, member list, and project count.",
+        "Retrieve a team by ID or slug with its members (names, emails, roles) and project count. Use it to collect attendees for team meetings.",
       inputSchema: getTeamSchema,
     },
     async ({ teamId }) => {

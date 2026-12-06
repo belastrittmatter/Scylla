@@ -64,6 +64,8 @@ export interface KanbanTask {
   readonly priority?: string | null;
   readonly assigneeName?: string | null;
   readonly dueDate?: string | Date | null;
+  readonly startDate?: string | Date | null;
+  readonly parentTaskId?: string | null;
   readonly estimatedMinutes?: number;
   readonly totalSpentSeconds?: number;
   readonly activeSessionStartedAt?: string | null;

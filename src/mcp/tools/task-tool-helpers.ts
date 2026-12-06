@@ -1,3 +1,5 @@
+import { TaskService } from "@/services/task/task-service";
+
 export function parseAndValidateDate(
   dateStr: string | undefined | null,
   fieldName: string,
@@ -11,4 +13,19 @@ export function parseAndValidateDate(
     );
   }
   return d;
+}
+
+/** Session stats plus sub-task fields, keyed by task id, for task tool output. */
+export async function loadTaskExtras(taskIds: string[]) {
+  const [statsMap, progressMap] = await Promise.all([
+    TaskService.getSessionStats(taskIds),
+    TaskService.getSubTaskProgress(taskIds),
+  ]);
+  return {
+    statsMap,
+    subTaskFields: (t: { id: string; parentTaskId: string | null }) => ({
+      parentTaskId: t.parentTaskId,
+      subTaskProgress: progressMap.get(t.id) ?? null,
+    }),
+  };
 }

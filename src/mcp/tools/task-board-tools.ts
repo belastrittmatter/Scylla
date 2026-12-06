@@ -1,12 +1,16 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { ProjectService } from "@/services/project/project-service";
 import { TaskService } from "@/services/task/task-service";
 import { UserService } from "@/services/user";
 import { getTaskBoardSchema } from "../schemas";
 import { buildTaskBoardMarkdown } from "@/utils/mcp-markdown-builder";
 import { getTaskBoardUiHtml } from "@/utils/mcp-ui-builder";
 import type { McpToolContext } from "../types";
-import { resolveTeamAndVerifyAccess, verifyScope } from "./auth-helpers";
+import {
+  resolveProject,
+  resolveTeamAndVerifyAccess,
+  verifyScope,
+} from "./auth-helpers";
+import { loadTaskExtras } from "./task-tool-helpers";
 
 export function registerTaskBoardTools(server: McpServer, ctx: McpToolContext) {
   // Register UI Resource for MCP Apps (SEP-1865)
@@ -34,7 +38,7 @@ export function registerTaskBoardTools(server: McpServer, ctx: McpToolContext) {
     "get_task_board",
     {
       description:
-        "Retrieve team or project tasks grouped by status (todo, in_progress, in_review, done, cancelled). Returns a Markdown Kanban summary and mounts the interactive task_kanban_board_app (ui://tasks/kanban-board) supporting priority filtering and drag-and-drop status updates via update_task.",
+        "Show one team's tasks (optionally one project, by ID or slug) as a Kanban board grouped by status (todo, in_progress, in_review, done, cancelled). Use list_tasks instead for filtered or cross-team searches. Returns a Markdown Kanban summary and mounts the interactive task_kanban_board_app (ui://tasks/kanban-board) supporting priority filtering and drag-and-drop status updates via update_task.",
       inputSchema: getTaskBoardSchema,
       _meta: {
         ui: {
@@ -49,12 +53,12 @@ export function registerTaskBoardTools(server: McpServer, ctx: McpToolContext) {
       if (scopeErr) return scopeErr;
 
       const currentUser = await ctx.getCurrentUser();
-      const [team, projectObj] = await Promise.all([
-        resolveTeamAndVerifyAccess(teamId, currentUser.id),
-        projectId
-          ? ProjectService.getProjectById(projectId)
-          : Promise.resolve(null),
-      ]);
+      const team = await resolveTeamAndVerifyAccess(teamId, currentUser.id);
+      const projectObj = await resolveProject(
+        projectId,
+        currentUser.id,
+        team.id,
+      );
 
       if (projectId && (!projectObj || projectObj.teamId !== team.id)) {
         throw new Error(
@@ -64,7 +68,7 @@ export function registerTaskBoardTools(server: McpServer, ctx: McpToolContext) {
 
       const tasks = await TaskService.listTasks({
         teamId: team.id,
-        projectId: projectId,
+        projectId: projectObj?.id,
       });
 
       const assigneeIds = Array.from(
@@ -78,7 +82,7 @@ export function registerTaskBoardTools(server: McpServer, ctx: McpToolContext) {
       const assigneeMap = await UserService.getUserSummaries(assigneeIds);
 
       const taskIds = tasks.map((t) => t.id);
-      const statsMap = await TaskService.getSessionStats(taskIds);
+      const { statsMap, subTaskFields } = await loadTaskExtras(taskIds);
 
       const fullTasks = tasks.map((t) => {
         const assignee = t.assigneeId ? assigneeMap.get(t.assigneeId) : null;
@@ -92,6 +96,7 @@ export function registerTaskBoardTools(server: McpServer, ctx: McpToolContext) {
           assigneeName: assignee?.name || assignee?.email || null,
           dueDate: t.dueDate,
           startDate: t.startDate,
+          ...subTaskFields(t),
           estimatedMinutes: t.estimatedMinutes ?? 60,
           totalSpentSeconds: stats?.totalSpentSeconds ?? 0,
           activeSessionStartedAt: stats?.activeSessionStartedAt ?? null,
@@ -106,7 +111,7 @@ export function registerTaskBoardTools(server: McpServer, ctx: McpToolContext) {
 
       const structuredContent = {
         teamId: team.id,
-        projectId: projectId || undefined,
+        projectId: projectObj?.id,
         teamName: team.name,
         projectName: projectObj?.name,
         tasks: fullTasks,

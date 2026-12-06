@@ -115,6 +115,13 @@ export async function resolveProject(
     const teamProjects = await Promise.all(
       userTeams.map((t) => ProjectService.getProjectBySlug(t.id, trimmed)),
     );
+    const matches = userTeams.filter((_, i) => teamProjects[i]);
+    if (matches.length > 1) {
+      // shortcut: local message until ambiguousNameError (#171) is on main, then reuse it.
+      throw new Error(
+        `Project slug '${trimmed}' exists in ${matches.length} of your teams: ${matches.map((t) => `${t.name} (id ${t.id})`).join("; ")}. Ask the user which team they mean and retry with that teamId or the project id.`,
+      );
+    }
     const matched = teamProjects.find(Boolean);
     if (matched) return matched;
   }
