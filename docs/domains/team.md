@@ -41,7 +41,7 @@ Schema: `src/db/schema/teams.ts` (`team`, `team_member`). Not obvious from it:
 ## Gotchas
 
 - Known issue (unfixed): self-leave differs: the service lets members remove themselves, but MCP `remove_team_member` requires admin first, so a member cannot leave via MCP.
-- Known issue (unfixed): `src/mcp/instructions.ts` and `src/mcp/prompts.ts` tell the model to call `list_team_members`, which does not exist (use `get_team`); `tests/api/mcp-prompts.test.ts` asserts the stale string.
+- There is no member-list tool: MCP `get_team` returns the members (with user name and email); the standup instructions and prompt use it.
 - Known issue (unfixed): a duplicate `addTeamMember` hits the unique index and surfaces as a 500 with a raw DB message.
 - Slugs are not accepted everywhere: `PATCH /api/teams/[id]`, `GET/POST .../members` and `GET /api/projects?teamId=` take the id only; `GET/DELETE /api/teams/[id]` accept id or slug.
 - `GET /api/teams` returns 400 (not 401) without a user. REST GET team returns every member's email.

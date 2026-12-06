@@ -2,6 +2,29 @@ import { describe, expect, it } from "bun:test";
 import { McpServer } from "@modelcontextprotocol/server";
 import { mcpServerHandler } from "../../src/app/api/mcp/route";
 import { registerAllMcpPrompts } from "../../src/mcp/prompts";
+import { readFileSync } from "node:fs";
+import { connectMcpClient } from "../test-utils/mcp-client";
+
+describe("MCP instructions and prompts reference only real tools (#152)", () => {
+  it("every quoted snake_case tool name is a registered tool", async () => {
+    const { client } = await connectMcpClient({
+      sub: "usr_prompt_refs",
+      scopes: ["*"],
+    });
+    const names = new Set((await client.listTools()).tools.map((t) => t.name));
+    await client.close();
+    const referenced = [
+      "src/mcp/instructions.ts",
+      "src/mcp/prompts.ts",
+    ].flatMap((f) =>
+      [...readFileSync(f, "utf8").matchAll(/'([a-z]+(?:_[a-z]+)+)'/g)].map(
+        (m) => m[1],
+      ),
+    );
+    expect(referenced.length).toBeGreaterThan(0);
+    expect(referenced.filter((n) => !names.has(n))).toEqual([]);
+  });
+});
 
 describe("MCP Prompts Suite", () => {
   it("registers all prompts and generates daily_meeting_flow correctly", async () => {
@@ -34,7 +57,8 @@ describe("MCP Prompts Suite", () => {
     expect(contentText).toContain('team "team-eng-core"');
     expect(contentText).toContain("2026-10-30");
     expect(contentText).toContain("repeating for 5 workdays (1 week)");
-    expect(contentText).toContain("list_team_members");
+    expect(contentText).toContain("get_team");
+    expect(contentText).not.toContain("list_team_members");
     expect(contentText).toContain("find_common_meeting_slots");
     expect(contentText).toContain("book_meeting");
   });

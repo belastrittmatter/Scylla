@@ -141,7 +141,7 @@ Follow this workflow:
               type: "text",
               text: `Please help schedule the daily standup for team "${teamId}" starting on ${startDate}${repeatDays > 1 ? ` repeating for ${repeatDays} workdays (1 week)` : ""}.
 Follow this daily meeting workflow:
-1. Fetch all members of team "${teamId}" using 'list_team_members' (if team is not specified, call 'list_teams' first) to assemble the attendee list.
+1. Fetch all members of team "${teamId}" using 'get_team' (if team is not specified, call 'list_teams' first) to assemble the attendee list.
 2. Determine if an offline room is needed (if isOffline=${isOffline} or requested by user). If offline, call 'list_meeting_rooms' with minCapacity matching team size.
 3. Call 'find_common_meeting_slots' for all team members (duration: ${durationMinutes} minutes) on ${startDate} to identify the target recurring standup time window (e.g., 09:30 - 09:45).
 4. If repeating for 1 week (repeatDays: ${repeatDays}):
