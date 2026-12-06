@@ -10,6 +10,7 @@ import {
   resolveUserId,
   verifyScope,
 } from "./auth-helpers";
+import { loadTaskExtras } from "./task-tool-helpers";
 
 export function registerTaskTimeTools(server: McpServer, ctx: McpToolContext) {
   // get_active_tasks
@@ -17,7 +18,7 @@ export function registerTaskTimeTools(server: McpServer, ctx: McpToolContext) {
     "get_active_tasks",
     {
       description:
-        "Query tasks currently in progress with active timer sessions across a team or user.",
+        "List in-progress tasks whose work timer is running right now, with elapsed time and budget variance, optionally for one team or assignee. For any other task query use list_tasks.",
       inputSchema: getActiveTasksSchema,
     },
     async ({ teamId, userId: userQuery }) => {
@@ -78,7 +79,7 @@ export function registerTaskTimeTools(server: McpServer, ctx: McpToolContext) {
       }
 
       const taskIds = inProgressTasks.map((t) => t.id);
-      const statsMap = await TaskService.getSessionStats(taskIds);
+      const { statsMap, subTaskFields } = await loadTaskExtras(taskIds);
 
       const now = Date.now();
       const activeTasks = inProgressTasks
@@ -105,6 +106,7 @@ export function registerTaskTimeTools(server: McpServer, ctx: McpToolContext) {
             priority: t.priority,
             teamId: t.teamId,
             projectId: t.projectId,
+            ...subTaskFields(t),
             assigneeId: t.assigneeId,
             dueDate: t.dueDate,
             startDate: t.startDate,

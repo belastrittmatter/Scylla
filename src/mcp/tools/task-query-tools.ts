@@ -5,11 +5,12 @@ import { listTasksSchema } from "../schemas";
 import type { McpToolContext } from "../types";
 import type { TaskStatus, TaskPriority } from "@/services/task/task-types";
 import {
+  resolveProject,
   resolveTeamAndVerifyAccess,
   resolveUserId,
   verifyScope,
 } from "./auth-helpers";
-import { parseAndValidateDate } from "./task-tool-helpers";
+import { loadTaskExtras, parseAndValidateDate } from "./task-tool-helpers";
 
 export function registerTaskQueryTools(server: McpServer, ctx: McpToolContext) {
   // list_tasks
@@ -17,7 +18,7 @@ export function registerTaskQueryTools(server: McpServer, ctx: McpToolContext) {
     "list_tasks",
     {
       description:
-        "Retrieve tasks with flexible filters (team, project, user/assignee, status, priority, deadline horizon, overdue).",
+        "Search tasks across all of the user's teams (or one team) with filters: project ID or slug, assignee, status, priority, due-before or deadline horizon, overdue, running timer. Returns a flat JSON list with sub-task fields (parentTaskId, subTaskProgress). For one team's tasks grouped by status as a board use get_task_board; for only tasks with a timer running now use get_active_tasks.",
       inputSchema: listTasksSchema,
     },
     async ({
@@ -103,9 +104,20 @@ export function registerTaskQueryTools(server: McpServer, ctx: McpToolContext) {
         computedDueBefore = horizon;
       }
 
+      // An unresolved value stays as-is and simply matches no task.
+      const resolvedProjectId = projectId
+        ? ((
+            await resolveProject(
+              projectId,
+              currentUser.id,
+              teamId ? targetTeamIds[0] : undefined,
+            )
+          )?.id ?? projectId)
+        : undefined;
+
       const allTasks = await TaskService.listTasks({
         teamId: targetTeamIds.length === 1 ? targetTeamIds[0] : targetTeamIds,
-        projectId,
+        projectId: resolvedProjectId,
         status: status as TaskStatus | TaskStatus[] | undefined,
         priority: priority as TaskPriority | TaskPriority[] | undefined,
         assigneeId: resolvedAssigneeId,
@@ -114,7 +126,7 @@ export function registerTaskQueryTools(server: McpServer, ctx: McpToolContext) {
       });
 
       const taskIds = allTasks.map((t) => t.id);
-      const statsMap = await TaskService.getSessionStats(taskIds);
+      const { statsMap, subTaskFields } = await loadTaskExtras(taskIds);
 
       let filteredTasks = allTasks;
       if (hasActiveSession !== undefined) {
@@ -151,7 +163,7 @@ export function registerTaskQueryTools(server: McpServer, ctx: McpToolContext) {
                     priority: t.priority,
                     teamId: t.teamId,
                     projectId: t.projectId,
-                    parentTaskId: t.parentTaskId,
+                    ...subTaskFields(t),
                     creatorId: t.creatorId,
                     assigneeId: t.assigneeId,
                     dueDate: t.dueDate,

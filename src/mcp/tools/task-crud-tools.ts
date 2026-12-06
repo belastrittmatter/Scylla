@@ -18,7 +18,7 @@ export function registerTaskCrudTools(server: McpServer, ctx: McpToolContext) {
     "get_task",
     {
       description:
-        "Retrieve task details including assignee, creator, project, and discussion comments.",
+        "Retrieve one task by ID with assignee, creator, project, sub-tasks (subTasks, subTaskProgress) and discussion comments.",
       inputSchema: getTaskSchema,
     },
     async ({ taskId }) => {

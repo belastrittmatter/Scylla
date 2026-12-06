@@ -33,6 +33,7 @@ Schema: `src/db/schema/tasks.ts` (`task`, `task_comment`, `task_time_session`). 
 
 ## Authorization model
 
+- MCP task output carries `parentTaskId` and `subTaskProgress` (`{ total, resolved }`, `null` without sub-tasks) on `get_task`, `list_tasks`, `get_task_board`, `get_active_tasks` and `update_task` (`TaskService.getSubTaskProgress`). Sub-tasks cannot be re-parented via `update_task`.
 - Read (list, get, board, timeline, comments): any member incl. viewers. REST/actions: `TeamService.isTeamMember`; MCP: `resolveTeamAndVerifyAccess(teamId, uid)` with no role.
 - Write: `canMutateTasks` via `TaskService.getWriteAccess` / `assertWriteAccess`. MCP `add_task_comment` uses `resolveTeamAndVerifyAccess(..., "member")`; the comment action uses `getWriteAccess`.
 - No authorization in the service: `getTaskById`, `listTasks`, `getTaskComments`, `createTaskComment`, `getTaskTimeSessions`, `startTaskSession`, `stopTaskSession`, `reorderTaskPositions`. The caller must gate them.

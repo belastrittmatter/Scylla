@@ -14,7 +14,7 @@ import {
   verifyScope,
   formatToolError,
 } from "./auth-helpers";
-import { parseAndValidateDate } from "./task-tool-helpers";
+import { loadTaskExtras, parseAndValidateDate } from "./task-tool-helpers";
 
 export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
   // create_task
@@ -22,7 +22,7 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
     "create_task",
     {
       description:
-        "Create a task with title, description, status, assignee, optional start date, deadline, and required project (returns available project options if not specified).",
+        "Create a task with title, description, status, assignee, optional start date, deadline, and required project ID or slug (returns available project options if not specified). Pass parentTaskId to create a sub-task (one nesting level).",
       inputSchema: createTaskSchema,
     },
     async ({
@@ -164,7 +164,7 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
     "update_task",
     {
       description:
-        "Update task properties, project assignment, and progress statuses.",
+        "Update a task's title, description, status, priority, project, assignee, dates or estimate. Moving a task to in_progress starts its work timer; moving it out stops the timer. Returns the task with its sub-task fields (parentTaskId, subTaskProgress).",
       inputSchema: updateTaskSchema,
       _meta: {
         ui: { visibility: ["model", "app"] },
@@ -293,6 +293,7 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
         if (err instanceof TaskDateRangeError) return formatToolError(err);
         throw err;
       }
+      const { subTaskFields } = await loadTaskExtras([updatedTask.id]);
 
       return {
         content: [
@@ -310,6 +311,7 @@ export function registerTaskWriteTools(server: McpServer, ctx: McpToolContext) {
                   teamId: updatedTask.teamId,
                   projectId: updatedTask.projectId,
                   projectName: resolvedProjectName,
+                  ...subTaskFields(updatedTask),
                   assigneeId: updatedTask.assigneeId,
                   dueDate: updatedTask.dueDate,
                   startDate: updatedTask.startDate,
