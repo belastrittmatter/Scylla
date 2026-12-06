@@ -1,5 +1,15 @@
 import * as z from "zod";
 
+/** Shared by the create tools; replay logic lives in `tools/tool-guards.ts`. */
+export const idempotencyKeyField = z
+  .string()
+  .min(1)
+  .max(200)
+  .optional()
+  .describe(
+    "Optional client-chosen key (e.g. a UUID) for this create request. Retrying with the same key returns the first result instead of creating a duplicate.",
+  );
+
 export const createTeamSchema = z.object({
   name: z
     .string()
@@ -17,6 +27,7 @@ export const createTeamSchema = z.object({
     .max(500)
     .optional()
     .describe("Brief description of the team workspace"),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export const getTeamSchema = z.object({
@@ -114,6 +125,7 @@ export const deleteTaskSchema = z.object({
 export const addTaskCommentSchema = z.object({
   taskId: z.string().describe("Task ID to comment on"),
   content: z.string().min(1).describe("Comment content / message text"),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export const listTaskCommentsSchema = z.object({

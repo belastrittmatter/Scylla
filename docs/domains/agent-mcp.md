@@ -32,7 +32,8 @@ Schema: `src/db/schema/auth-oauth.ts`, `src/db/schema/auth-agent.ts`. MCP OAuth 
 
 ## Authorization model
 
-- Scope check styles: `verifyScope(ctx, scope)` RETURNS an `isError` result (older modules: user, rooms, agenda, schedule, booking, invite, task query/write/board/time, `list_teams`, `list_projects`, `create_project`); `ctx.assertScope(scope)` THROWS `InsufficientScopeError`, caught by `formatToolError` (CRUD modules). `enforceToolScope` is an unused alias of `assertScope`. A tool counts as authorized if it uses any of the three.
+- Scope check styles: `verifyScope(ctx, scope)` RETURNS an `isError` result; `ctx.assertScope(scope)` THROWS `InsufficientScopeError`, caught by `formatToolError`. `enforceToolScope` is an unused alias of `assertScope`. A tool counts as authorized if it uses any of the three.
+- `tools/tool-guards.ts`: every throw becomes `formatToolError` (internal text hidden); `idempotencyKey` replays creates. Ambiguous names list candidates.
 - Agent management endpoints (`/api/agents/*`) use the session cookie only; revoke is scoped by `agent.user_id`.
 - Per-tool scopes and checks: the "Authorization model" of each domain doc.
 

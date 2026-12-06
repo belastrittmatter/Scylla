@@ -2,7 +2,11 @@ import { GoogleCalendarService } from "@/services/google-calendar";
 import { UserService } from "@/services/user";
 import { getGoogleAccount } from "@/services/google-account";
 import type { McpToolContext, McpUser } from "./types";
-import { InsufficientScopeError } from "./tools/auth-helpers";
+import {
+  ambiguousNameError,
+  InsufficientScopeError,
+  MIN_NAME_MATCH,
+} from "./tools/auth-helpers";
 
 export function isScopeSatisfied(
   grantedScopes: ReadonlySet<string> | undefined,
@@ -173,24 +177,24 @@ export function createMcpToolContext(
       return (current.email || "").toLowerCase();
     }
     if (trimmed.includes("@")) return lower;
-    try {
-      const current = await getCurrentUser();
-      if (
-        current.name &&
-        current.name.toLowerCase() === lower &&
-        current.email
-      ) {
-        return current.email.toLowerCase();
-      }
-      const teammates = await UserService.searchTeammates(trimmed, 1, {
-        currentUserId: userId ?? "",
-        accessToken: token || undefined,
-      });
-      if (teammates.length > 0 && teammates[0].email) {
-        return teammates[0].email.toLowerCase();
-      }
-    } catch (err) {
+    const current = await getCurrentUser();
+    if (current.name?.toLowerCase() === lower && current.email) {
+      return current.email.toLowerCase();
+    }
+    // An ambiguous name reaches the caller as an error, never as a guess.
+    const teammates = await UserService.searchTeammates(trimmed, 5, {
+      currentUserId: userId ?? "",
+      accessToken: token || undefined,
+    }).catch((err: unknown) => {
       console.warn("Failed resolving teammate nickname:", err);
+      return [];
+    });
+    const withEmail = teammates.filter((t) => t.email);
+    const named = withEmail.filter((t) => t.name?.toLowerCase() === lower);
+    if (named.length === 1) return named[0].email.toLowerCase();
+    if (withEmail.length > 1) throw ambiguousNameError(trimmed, withEmail);
+    if (withEmail.length === 1 && trimmed.length >= MIN_NAME_MATCH) {
+      return withEmail[0].email.toLowerCase();
     }
     return lower;
   };

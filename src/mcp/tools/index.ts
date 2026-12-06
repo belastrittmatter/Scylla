@@ -11,8 +11,10 @@ import { registerTeamCrudTools } from "./team-crud-tools";
 import { registerTeamMemberTools } from "./team-member-tools";
 import { registerProjectCrudTools } from "./project-crud-tools";
 import { registerTaskCrudTools } from "./task-crud-tools";
+import { guardToolRegistration } from "./tool-guards";
 
 export function registerAllMcpTools(server: McpServer, ctx: McpToolContext) {
+  guardToolRegistration(server, ctx);
   registerUserTools(server, ctx);
   registerRoomsTools(server, ctx);
   registerScheduleTools(server, ctx);

@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { MAX_SLOT_SEARCH_DAYS } from "@/constants/calendar";
 import { userSearchQuerySchema } from "@/lib/validations/user";
+import { idempotencyKeyField } from "./schemas/crud-schemas";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A YYYY-MM-DD end date covers that whole day, as in the tool handler. */
@@ -150,6 +151,7 @@ export const bookMeetingSchema = z.object({
     .describe(
       "Optional project ID or project slug to link this calendar event with a specific project.",
     ),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export const rescheduleMeetingSchema = z.object({
@@ -222,6 +224,7 @@ export const createShareableBookingLinkSchema = z.object({
     .describe(
       "Restrict booking to specific guest emails (if omitted, link is public)",
     ),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export const listTeamsSchema = z.object({});
@@ -244,6 +247,7 @@ export const createProjectSchema = z.object({
     .default("active")
     .describe("Project status (defaults to 'active')"),
   color: z.string().optional().describe("Hex color code or color identifier"),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export const listTasksSchema = z.object({
@@ -343,6 +347,7 @@ export const createTaskSchema = z.object({
     .min(0)
     .optional()
     .describe("Estimated duration in minutes (defaults to 60)"),
+  idempotencyKey: idempotencyKeyField,
 });
 
 export const updateTaskSchema = z.object({
