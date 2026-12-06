@@ -187,4 +187,16 @@ describe("MCP task tools: slugs and sub-task fields (#152)", () => {
       expect(tasks).toEqual([]);
     }
   });
+
+  it("an ambiguous project slug lists the teams instead of picking one", async () => {
+    const res = await tools.list_tasks({ projectId: dupSlug });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain(`MCP Gaps ${uid}`);
+    expect(res.content[0].text).toContain(`MCP Gaps Other ${uid}`);
+    expect(res.content[0].text).toContain("teamId");
+    // A team narrows it down.
+    expect(
+      (await tools.list_tasks({ teamId, projectId: dupSlug })).isError,
+    ).toBeFalsy();
+  });
 });

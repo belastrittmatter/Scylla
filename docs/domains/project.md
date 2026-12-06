@@ -42,7 +42,7 @@ Schema: `src/db/schema/teams.ts` (`project`). Not obvious from it:
 - Deleting a project silently deletes all its tasks, comments and sessions; no REST, MCP or UI path warns.
 - `createProjectAction` lives in `task-actions.ts`, not with the project tools.
 - Project slugs are not checked against the UUID shape (team slugs are). `updateProject` can change a slug that UI URLs depend on.
-- MCP task tools take a project id or slug (`resolveProject`); `GET /api/projects?slug=` requires `teamId`. REST `?status=` is validated against the enum (400 on invalid).
+- MCP task tools take a project id or slug (`resolveProject`); without a team, a slug found in several of the caller's teams is an error listing them; `GET /api/projects?slug=` requires `teamId`. REST `?status=` is validated against the enum (400 on invalid).
 - `ProjectService.listProjects` is unscoped and has no callers.
 
 ## Related ADRs
