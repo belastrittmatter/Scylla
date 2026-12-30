@@ -9,7 +9,7 @@ Read the domain doc under `docs/domains/` for the area, and `docs/domains/auth.m
 
 ## Steps
 
-1. **Failing test first** in `tests/api/<area>.test.ts` (integration, needs Postgres; see `tests/api/projects.test.ts`): import the handlers directly, seed with `seedDatabase()`, send requests with the test-only `x-user-id` header (works only when `NODE_ENV=test`). Cover 401 (no identity), 403 (authenticated, not a member/owner), 404 and the happy path.
+1. **Tests** in `tests/api/<area>.test.ts` (integration, needs Postgres; see `tests/api/projects.test.ts`): import the handlers directly, seed with `seedDatabase()`, send requests with the test-only `x-user-id` header (works only when `NODE_ENV=test`). Cover 401 (no identity), 403 (authenticated, not a member/owner), 404 and the happy path.
 2. **Authenticate first** in every exported handler (GET/POST/PATCH/DELETE):
    ```ts
    const userId = await resolveUserId(req); // @/services/api-utils

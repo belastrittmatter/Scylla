@@ -9,7 +9,7 @@ Read `docs/domains/agent-mcp.md` first (scope algebra, context, gotchas), then t
 
 ## Steps
 
-1. **Failing test first** in `tests/api/mcp-<area>.test.ts` (see `mcp-project-crud.test.ts`, `mcp-team-crud.test.ts` for building a context and calling the registered handler). Cover: success, missing scope, and a caller without access to the resource.
+1. **Tests** in `tests/api/mcp-<area>.test.ts` (see `mcp-project-crud.test.ts`, `mcp-team-crud.test.ts` for building a context and calling the registered handler). Cover: success, missing scope, and a caller without access to the resource.
 2. **Pick the scope** from `ALL_MCP_CAPABILITIES` in `src/constants/agent-capabilities.ts` (`calendar.readonly|events`, `rooms.reservation`, `tasks.*`, `projects.*`, `teams.*`). `*.delete` is never implied by write/manage. Add a new scope only with a matching entry there and a note in the domain doc.
 3. **Register** in the module for the area under `src/mcp/tools/` (one module per area; new areas get their own file, wired in `src/mcp/tools/index.ts`). Keep files under 300 lines (`docs/guardrails.md`).
    ```ts

@@ -9,7 +9,7 @@ There is no `drizzle/` directory and nothing runs `db:generate` or `db:migrate`.
 
 ## Steps
 
-1. **Failing test first** in `tests/db/` or the relevant `tests/services/` file (needs Postgres; start it with `bun run db:up` or see `AGENTS.md` for the test DB variables).
+1. **Tests** in `tests/db/` or the relevant `tests/services/` file (needs Postgres; start it with `bun run db:up` or see `AGENTS.md` for the test DB variables).
 2. **Edit the schema** in `src/db/schema/<domain>.ts` (`booking`, `rooms`, `meeting-invite`, `tasks`, `teams`, `auth*`). Add relations in `src/db/schema/relations.ts`, export new tables and types from `src/db/schema/index.ts` / `types.ts`.
 3. **Review the DDL**: `bunx drizzle-kit export` (compare before and after) or `bun run db:push --verbose --strict`. Watch drizzle's rename-versus-drop prompts and data-loss warnings; a rename is a drop plus add unless confirmed.
 4. **Apply locally**: `bun run db:push`, then `bun run db:seed` if defaults changed.

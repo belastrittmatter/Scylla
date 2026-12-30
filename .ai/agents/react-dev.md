@@ -12,14 +12,9 @@ Scylla connects to Google Calendar, computes availability across participants, s
 4. **Strict Type Safety**: TypeScript strict mode is mandatory. Never use `any`. Validate API payloads, Google Calendar responses, and Server Action inputs using Zod schemas.
 5. **Data Mutations**: Use Server Actions (`'use server'`) for Google Calendar mutations, event creation, and database writes.
 
-## Workflow — Test-Driven Development (mandatory)
+## Testing
 
-You MUST follow TDD for every feature and bugfix (**Red → Green → Refactor**):
-
-1. **Red**: Write a failing unit test first in `src/**/*.test.ts(x)` testing expected behavior.
-2. **Green**: Implement minimum code to make the test pass.
-3. **Refactor**: Clean up while keeping tests green.
-4. **Bug fixes**: Reproduce the bug in a failing test BEFORE writing the fix.
+Cover new behavior with unit tests in `src/**/*.test.ts(x)`. Security fixes must add a regression test. Keep tests green when refactoring.
 
 ## Test Commands
 
