@@ -37,7 +37,6 @@ Copy `.env.example` for local values. Single test: `bun test <file>`.
 
 ## Rules
 
-- TDD is mandatory: write the failing test first (Red, Green, Refactor). Reproduce bugs in a failing test before fixing.
 - Security regressions get a test at `tests/security/issue-<N>-<slug>.test.ts`.
 - Authorization lives in services and in the caller's gate. Some service methods (for example `TeamService.updateTeam`) do not check the caller, so authorize in the route/action/MCP tool before calling them, and read the domain doc to see which ones check.
 - Identity: REST uses `resolveUserId` (`services/api-utils.ts`; the `x-user-id` header only works when `NODE_ENV=test`), actions use `resolveActionUserId`, MCP tools use the context from `createMcpToolContext`. Never trust a client-supplied user id in production code.
@@ -72,7 +71,6 @@ Copy `.env.example` for local values. Single test: `bun test <file>`.
   - Editing `src/mcp/tools/**` → load `add-mcp-tool` (scope check, registration, structure test, `test:mcp`).
   - Editing `src/app/api/**/route.ts` or `src/actions/**` → load `add-authorized-api-route` (auth, service layering, tests).
   - Editing `src/db/schema/**` → load `change-db-schema` (the "DB migration" workflow: `drizzle-kit push`, no migration files).
-- Generic workflow skills (TDD, brainstorming, systematic-debugging, ...) come from the globally installed Superpowers, not this repo. Claude Code: `claude plugin install superpowers`; other tools: install per their docs (e.g. `~/.agents/skills/`).
 
 <!-- BEGIN:nextjs-agent-rules -->
 
