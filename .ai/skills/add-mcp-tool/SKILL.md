@@ -9,9 +9,8 @@ Read `docs/domains/agent-mcp.md` first (scope algebra, context, gotchas), then t
 
 ## Steps
 
-1. **Failing test first** in `tests/api/mcp-<area>.test.ts` (see `mcp-project-crud.test.ts`, `mcp-team-crud.test.ts` for building a context and calling the registered handler). Cover: success, missing scope, and a caller without access to the resource.
-2. **Pick the scope** from `ALL_MCP_CAPABILITIES` in `src/constants/agent-capabilities.ts` (`calendar.readonly|events`, `rooms.reservation`, `tasks.*`, `projects.*`, `teams.*`). `*.delete` is never implied by write/manage. Add a new scope only with a matching entry there and a note in the domain doc.
-3. **Register** in the module for the area under `src/mcp/tools/` (one module per area; new areas get their own file, wired in `src/mcp/tools/index.ts`). Keep files under 300 lines (`docs/guardrails.md`).
+1. **Pick the scope** from `ALL_MCP_CAPABILITIES` in `src/constants/agent-capabilities.ts` (`calendar.readonly|events`, `rooms.reservation`, `tasks.*`, `projects.*`, `teams.*`). `*.delete` is never implied by write/manage. Add a new scope only with a matching entry there and a note in the domain doc.
+2. **Register** in the module for the area under `src/mcp/tools/` (one module per area; new areas get their own file, wired in `src/mcp/tools/index.ts`). Keep files under 300 lines (`docs/guardrails.md`).
    ```ts
    server.registerTool("get_thing", { description: "...", inputSchema: getThingSchema }, async (args) => {
      const scopeErr = verifyScope(ctx, "projects.readonly"); // returns an isError result
@@ -21,9 +20,10 @@ Read `docs/domains/agent-mcp.md` first (scope algebra, context, gotchas), then t
    });
    ```
    Use the style of the sibling tools in that file. Helpers: `src/mcp/tools/auth-helpers.ts` (`verifyScope`, `resolveTeamAndVerifyAccess`, `resolveProject`, `formatToolSuccess`, `formatToolError`). Schemas live in `src/mcp/schemas/`.
-4. **Authorize the resource too.** Scope proves the agent may use the capability; it does not prove the user may touch that team/project/task. Call the access helper before reading or mutating.
-5. **Go through services.** Tools must not import `@/db*` or `drizzle-orm` (ESLint layer rule, `eslint/layer-rules.mjs`). Add or reuse a function in `src/services/<domain>/`. Identity comes only from `ctx`; never accept a user id argument.
-6. **Error messages state the fix** (what scope or access is missing).
+3. **Authorize the resource too.** Scope proves the agent may use the capability; it does not prove the user may touch that team/project/task. Call the access helper before reading or mutating.
+4. **Go through services.** Tools must not import `@/db*` or `drizzle-orm` (ESLint layer rule, `eslint/layer-rules.mjs`). Add or reuse a function in `src/services/<domain>/`. Identity comes only from `ctx`; never accept a user id argument.
+5. **Error messages state the fix** (what scope or access is missing).
+6. **Tests** in `tests/api/mcp-<area>.test.ts` (see `mcp-project-crud.test.ts`, `mcp-team-crud.test.ts` for building a context and calling the registered handler). Cover: success, missing scope, and a caller without access to the resource.
 
 ## Guardrails that will fail if you skip something
 
