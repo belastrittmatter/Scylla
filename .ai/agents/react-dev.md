@@ -14,7 +14,7 @@ Scylla connects to Google Calendar, computes availability across participants, s
 
 ## Testing
 
-Cover new behavior with unit tests in `src/**/*.test.ts(x)`. Security fixes must add a regression test. Keep tests green when refactoring.
+Cover new behavior and bug fixes with tests in the matching `tests/<area>/` folder (for example `tests/ui/`, `tests/services/`). Security fixes get a failing test first, at `tests/security/issue-<N>-<slug>.test.ts`. Keep tests green when refactoring.
 
 ## Test Commands
 

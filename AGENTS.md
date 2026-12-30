@@ -37,7 +37,7 @@ Copy `.env.example` for local values. Single test: `bun test <file>`.
 
 ## Rules
 
-- Security regressions get a test at `tests/security/issue-<N>-<slug>.test.ts`.
+- Security fixes get a failing test first, at `tests/security/issue-<N>-<slug>.test.ts`.
 - Authorization lives in services and in the caller's gate. Some service methods (for example `TeamService.updateTeam`) do not check the caller, so authorize in the route/action/MCP tool before calling them, and read the domain doc to see which ones check.
 - Identity: REST uses `resolveUserId` (`services/api-utils.ts`; the `x-user-id` header only works when `NODE_ENV=test`), actions use `resolveActionUserId`, MCP tools use the context from `createMcpToolContext`. Never trust a client-supplied user id in production code.
 - Guardrails (max-lines, layer imports, route/MCP auth structure tests) and their shrink-only allowlists: `docs/guardrails.md`.
